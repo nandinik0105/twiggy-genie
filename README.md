@@ -1,0 +1,106 @@
+# Twiggy Genie
+
+Twiggy Genie is an India AI Open competition demo for finding food, checking it against a delivery profile, and placing a simulated order from chat or an external MCP client. The service uses the official competition catalogue. No payments are collected and no food is delivered.
+
+- **Genie** streams real model responses, catalogue cards and sanitized tool activity. Checkout uses an explicit approval turn or button.
+- **Commerce** provides restaurant discovery, menus, a versioned cart, preview, checkout, cancellation, history and live simulated tracking.
+- **Genie Safety Shield** shows deterministic diet, declared allergen, budget, estimated delivery and availability checks.
+- **MCP** exposes the same commerce services over authenticated Streamable HTTP with typed input and output.
+- **Preferences** use prior completed orders when enabled and can be reset. Voice transcription is editable before sending. English and Hinglish use the same checkout rules.
+
+## Screenshots
+
+![Twiggy Genie landing page running locally](docs/screenshots/landing.png)
+
+![Signed-in Genie dashboard running locally](docs/screenshots/genie.png)
+
+[Mobile landing page](docs/screenshots/mobile.png)
+
+## Local setup
+
+Use Node.js 22.12+ or 24, npm, and PostgreSQL. The compose file starts a local-only development database. An existing PostgreSQL instance works with an appropriate `DATABASE_URL`.
+
+1. Download the [official competition archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) and extract it into `data/`. Verify `data/twiggy_genie_v1/README.md`, `restaurants.json`, `dishes.json` and `intents.json` are present.
+2. Copy `.env.example` to `.env`. Set `APP_BASE_URL=http://localhost:3000` when serving the built application from Express.
+3. Run the following commands from the repository root.
+
+```sh
+docker compose up -d --wait
+npm ci
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+npm run build
+npm start
+```
+
+Open [the local application](http://localhost:3000). For frontend hot reload, set `APP_BASE_URL=http://localhost:5173` and run `npm run dev` and `npm run dev:client` in separate terminals. Vite proxies API and streaming requests to port 3000.
+
+Set `LLM_PROVIDER` to `gemini`, `groq` or `openrouter`. Set `LLM_API_KEY` and `LLM_MODEL` to a tool-calling model available on that account. Browse, manual checkout and external MCP work independently of the built-in model configuration.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `APP_BASE_URL`, `PORT` | Public origin and local HTTP listening port |
+| `HOST` | Listener binding, loopback in development and all interfaces in production |
+| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | Chat Completions-compatible model settings |
+| `DATASET_DIR` | Directory containing the exact official JSON files |
+| `CONFIRMATION_TTL_SECONDS` | Approval lifetime, 300 seconds by default |
+| `ORDER_SIMULATION_SPEED` | Time acceleration factor, use 90 for a demo |
+| `TRAVEL_SPEED_KMH` | Straight-line ETA speed, 22 km/h by default |
+| `DELIVERY_FEE_PAISE` | Fee included in budget checks, zero by default |
+| `TRUST_PROXY_HOPS` | Exact trusted reverse proxy hops, zero by default |
+
+Sessions use opaque cryptographically random credentials with only hashes in the session table. The service does not require a JWT signing or shared authentication secret.
+
+## MCP integration
+
+The endpoint is `/mcp` on the same origin. Send `Authorization: Bearer TOKEN` on every request. Sign into the integration page to create a one-hour connector token or use the public isolated evaluation endpoint.
+
+```sh
+curl -X POST http://localhost:3000/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
+```
+
+The response is `{"token":"…"}`. The four diets are `veg`, `jain`, `eggetarian` and `nonveg`. Each call creates a fresh profile and cart. The evaluation token lasts 24 hours. When no coordinates are provided, the city’s catalogue coordinate average is used for estimates. A missing evaluation address uses a labeled demo address for that city.
+
+Run `npx @modelcontextprotocol/inspector`, choose **Streamable HTTP**, enter `http://localhost:3000/mcp`, and set the Authorization header to `Bearer TOKEN`. Connect, list tools and call `view_cart`. The SDK integration test exercises initialization, tool discovery and all eight required tools. Consumer OAuth integrations are outside the implemented contract.
+
+MCP results have `ok` and either typed `data` or an `error` with `code` and `message`. The response also includes standard text content containing the structured result.
+
+| Tool | Arguments and outcome |
+|---|---|
+| `search_restaurants` | Optional `query`, `city`, `cuisine`, `diet`, `jain_friendly`, `max_price`, `max_budget`, `max_eta`, `min_rating`, `spice_level`, `exclude_allergens`, `open_now`, `limit`, `offset`. Returns matching dishes, restaurant rating, availability and ETA. |
+| `get_menu` | `restaurant_id` and the same optional filters. Returns structured menu entries with original dish IDs, prices, allergens, diet and ETA. |
+| `add_to_cart` | `dish_id`, optional `quantity` defaulting to 1 and optional `constraints`. Returns the updated quote. |
+| `view_cart` | No arguments. Returns current items, totals, constraints, remaining budget, ETA and safety checks. |
+| `update_cart` | `operation` of add, set, remove, swap or clear. Uses `dish_id`, `replacement_dish_id`, `quantity` and `constraints` as applicable. Returns cart state. |
+| `preview_order` | Optional `constraints`. Returns `confirmation_id`, expiry, cart, total, ETA and the high-value indicator. |
+| `place_order` | Required `confirmation_id`. Returns the saved order or `HIGH_VALUE_CONFIRMATION_REQUIRED` with a new confirmation ID. |
+| `track_order` | `order_id`. Returns the simulated status and event timeline. |
+| `cancel_order` | `order_id` and optional `reason`. Available before preparation. |
+
+Order constraints accept `max_budget` (INR), `max_eta` (minutes), `diet`, `jain_friendly` and `exclude_allergens`. A stricter request limit is carried forward. To order through an external MCP assistant, display the full preview and obtain explicit human consent before using its ID. For totals above ₹2,000, display the total again and use the second ID only after a distinct approval. External MCP clients are responsible for collecting human approval in their own interface.
+
+## Testing and evaluation
+
+```sh
+npm test
+```
+
+For full integration coverage, point `DATABASE_URL` at an **isolated, seeded test database** and set `TEST_DATABASE=1` before running `npm test`. Integration tests temporarily modify a few catalogue fields and restore them. Run `npm run test:browser` against the built application with Chrome available. Set `E2E_BASE_URL` for a different test origin.
+
+Start an instance with a real model before running `npm run eval`. The runner submits all 40 official requests through the chat endpoint and checks the resulting catalogue evidence, cart, approvals and orders. It records reasons, timings, counters and provider usage when available. Set `EVAL_BASE_URL` to target a different instance. Run at a time when the catalogue has open restaurants in Asia/Kolkata for meaningful ordering coverage. See the [recorded official run](evals/results/official.md). Intent 5 has a ₹400 saved cap and expects high-value confirmation above ₹2,000. The cap remains authoritative.
+
+## Deployment
+
+Use a long-running Node.js 24 host with HTTPS, streaming response support and managed PostgreSQL. Provision the database and use `npm ci`, `npm run db:generate`, `npm run db:migrate`, `npm run db:seed` and `npm run build` during controlled setup. Start the service with `NODE_ENV=production` and `npm start`. Mount or inject the authorized dataset for seeding. Serve the built application and MCP at the same HTTPS origin, use an exact proxy count, and disable response buffering on streaming routes. Configure an uptime check at `GET /health`.
+
+After an authorized deployment, verify `/health`, the exact `/api/eval/token` contract, `/mcp` discovery and one authenticated tool call on the public origin. Verify a browser chat stream and an order tracking stream before submitting the URL.
+
+## Architecture and limitations
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for service boundaries, transaction guarantees and diagrams. The catalogue check uses declared allergen metadata. Cross-contact remains possible. Travel is a straight-line estimate from catalogue and profile coordinates with a fixed fallback. Group invitations and actual fulfillment are outside the demo.
+
+Codex assisted with archive inspection, planning, implementation, generated landing photography, test authoring and local checks. Review the code and Git history before competition submission. The design decisions recorded in the plan and architecture were checked against the supplied brief and observed dataset. No independent human review is recorded.

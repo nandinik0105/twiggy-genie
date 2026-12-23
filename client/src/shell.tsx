@@ -1,0 +1,100 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { ArrowRight, BadgeCheck, Clock3, Code2, Compass, Menu, MessageCircle, Package, Plus, ShoppingBag, Sparkles, UserRound, Utensils, X } from "lucide-react";
+import { api, messageFor, statusLabel } from "./api.js";
+import { useStore } from "./state.js";
+
+export const foodPhoto = "/images/paneer-bowl.png";
+export function Brand() {
+  return <Link to="/" className="brand"><span><Utensils size={18} strokeWidth={2.5} /></span>Twiggy <b>Genie</b></Link>;
+}
+export function Spinner() { return <div className="skeleton" role="status" aria-label="Loading"><i /><i /><i /></div>; }
+export function Notice({ children }: { children: ReactNode }) {
+  return children ? <div className="notice" role="alert">{children}</div> : null;
+}
+export function Landing() {
+  const { user } = useStore();
+  const target = user ? "/genie" : "/signup";
+  return <div className="public">
+    <header className="topbar"><Brand /><nav aria-label="Main navigation">
+      <Link className="public-nav" to="/integration">MCP integration</Link>
+      <Link className="public-nav" to="/evaluations">Evaluations</Link>
+      <Link className="text-link" to={user ? "/genie" : "/login"}>{user ? "Dashboard" : "Log in"}</Link>
+      <Link className="button small" to={target}>Try Genie <ArrowRight size={15} /></Link>
+    </nav></header>
+    <main id="main">
+      <section className="hero"><div className="hero-copy">
+        <span className="hero-label"><Sparkles size={15} /> Conversational food ordering</span>
+        <h1>Dinner,<br /><em>decided.</em></h1>
+        <p>Find a dish you’ll love. Tell Genie what you’re craving and it’ll check your diet, allergies and budget before you order.</p>
+        <div className="hero-actions"><Link className="button gold" to={target}>Start a conversation <ArrowRight size={18} /></Link>
+        <Link className="hero-link" to="/explore">Explore restaurants</Link></div>
+      </div><img src={foodPhoto} alt="Illustrative paneer and basmati bowl with chutney and lime" /><span className="photo-tag">Paneer tikka bowl · Illustrative photo</span></section>
+      <div className="trust-row">
+        <div><span><BadgeCheck /></span><div><b>Your preferences come first</b><p>Diet, allergens and budget checked on every cart.</p></div></div>
+        <div><span><Clock3 /></span><div><b>Know when it’ll arrive</b><p>See the full estimate before you approve.</p></div></div>
+        <div><span><Code2 /></span><div><b>Connect your assistant</b><p>Use the same commerce tools through remote MCP.</p></div></div>
+      </div>
+      <section className="landing-bottom"><span className="eyebrow">From conversation to cart</span><h2>What are you craving?</h2>
+        <div className="prompt-grid">{["Spicy vegetarian food under ₹300", "Find a quick lunch near me", "Jain-friendly dinner ideas"].map(prompt =>
+          <Link to={user ? `/genie?prompt=${encodeURIComponent(prompt)}` : target} key={prompt}><MessageCircle size={18} />{prompt}<ArrowRight size={16} /></Link>)}</div>
+      </section>
+    </main>
+    <footer><Brand /><span>Competition demo · No payments or real deliveries</span><Link to="/integration">Developer integration</Link></footer>
+  </div>;
+}
+export function Protected({ allowIncomplete = false }: { allowIncomplete?: boolean }) {
+  const { user } = useStore();
+  const location = useLocation();
+  if (user === undefined) return <main className="center-card"><Spinner /></main>;
+  if (!user) return <Navigate replace to="/login" state={{ from: location.pathname + location.search }} />;
+  if (!allowIncomplete && !user.profile) return <Navigate replace to="/onboarding" />;
+  return <Outlet />;
+}
+export type Recent = { id: string; title: string };
+export function Shell() {
+  const { user, cart, active, setUser } = useStore();
+  const [recent, setRecent] = useState<Recent[]>([]);
+  const [menu, setMenu] = useState(false);
+  const [notice, setNotice] = useState("");
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    function refresh() { void api<{ chats: Recent[] }>("/api/chats").then(data => setRecent(data.chats)).catch(() => undefined); }
+    refresh();
+    window.addEventListener("twiggy:chats", refresh);
+    return () => window.removeEventListener("twiggy:chats", refresh);
+  }, []);
+  const nav = [[MessageCircle, "/genie", "Genie chat"], [Compass, "/explore", "Explore restaurants"], [Package, "/orders", "Order history"],
+    [UserRound, "/profile", "Profile & preferences"], [Code2, "/integration", "MCP integration"]] as const;
+  const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
+  return <div className="app-shell">
+    <a className="skip" href="#main">Skip to content</a>
+    <aside className={`sidebar ${menu ? "open" : ""}`}><div className="sidebar-brand"><Brand />
+      <button className="icon mobile-only" aria-label="Close navigation" onClick={() => setMenu(false)}><X /></button></div>
+      <Link to="/genie?new=1" className="button new-chat" onClick={() => setMenu(false)}><Plus size={18} /> New chat</Link>
+      <nav aria-label="Workspace">{nav.map(([Icon, to, label]) => <NavLink key={to} to={to} onClick={() => setMenu(false)}>
+        <Icon size={18} />{label}</NavLink>)}</nav>
+      {recent.length > 0 && <div className="recent"><span className="eyebrow">Recent conversations</span>
+        {recent.slice(0, 7).map(chat => <NavLink onClick={() => setMenu(false)} key={chat.id} to={`/genie/${chat.id}`}>{chat.title}</NavLink>)}</div>}
+      <div className="sidebar-foot"><span className="avatar">{user?.name.slice(0, 1).toUpperCase()}</span>
+        <div><b>{user?.name}</b><button className="quiet" onClick={async () => {
+          try { await api("/api/auth/logout", "POST"); setUser(null); navigate("/"); }
+          catch (error) { setNotice(messageFor(error)); }
+        }}>Log out</button></div></div><Notice>{notice}</Notice>
+    </aside>
+    {menu && <button className="scrim" aria-label="Close navigation" onClick={() => setMenu(false)} />}
+    <div className="workspace">
+      <header className="workspace-header">
+        <button className="icon mobile-only" onClick={() => setMenu(true)} aria-label="Open navigation"><Menu /></button>
+        <div className="location"><span>Delivery city</span><Link to="/profile">{user?.profile?.city}</Link></div>
+        <div className="workspace-actions">
+          {active && <Link className="active-order" to={`/orders/${active.order_id}`}><span />{statusLabel(active.status)}</Link>}
+          <span className="demo-tag">Simulated delivery</span>
+          <Link className={`cart-link ${location.pathname === "/cart" ? "selected" : ""}`} to="/cart" aria-label={`Cart, ${count} items`}><ShoppingBag size={18} /><span>{count}</span></Link>
+        </div>
+      </header>
+      <main id="main" className="workspace-body"><Outlet /></main>
+    </div>
+  </div>;
+}

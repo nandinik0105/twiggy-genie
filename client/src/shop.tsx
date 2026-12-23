@@ -1,0 +1,219 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, ArrowRight, Check, Clock3, Leaf, Minus, Plus, Search, ShieldCheck, ShoppingBag, Star, Trash2, Utensils, X } from "lucide-react";
+import type { z } from "zod";
+import type { CartView, OrderView, dishSchema, restaurantSchema, previewSchema, stageSchema } from "../../server/src/commerce.js";
+import { api, messageFor, money, statusLabel } from "./api.js";
+import { Notice, Spinner } from "./shell.js";
+import { useStore, useTracking } from "./state.js";
+
+export type Dish = z.output<typeof dishSchema>;
+export type Restaurant = z.output<typeof restaurantSchema>;
+type View = z.output<typeof previewSchema> | z.output<typeof stageSchema>;
+export type Edit = { operation: "add" | "set" | "remove" | "clear"; dish_id?: string; quantity?: number };
+export function useCartEdit() {
+  const { setCart } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function edit(change: Edit) {
+    setBusy(true); setError("");
+    try { setCart(await api<CartView>("/api/cart", "PATCH", change)); }
+    catch (reason) { setError(messageFor(reason)); }
+    finally { setBusy(false); }
+  }
+  return { busy, error, edit };
+}
+export function DishRow({ dish, available = true, compact = false }: { dish: Dish; available?: boolean; compact?: boolean }) {
+  const { edit, busy, error } = useCartEdit();
+  const [added, setAdded] = useState(false);
+  const { cart } = useStore();
+  const count = cart?.items.find(item => item.dish_id === dish.dish_id)?.quantity ?? 0;
+  return <div className="dish-row">
+    <div className={`dish-icon ${dish.diet}`} aria-hidden="true">{dish.diet === "veg" ? <Leaf size={20} /> : <Utensils size={20} />}</div>
+    <div className="dish-info"><h3>{dish.name}</h3><span>{statusLabel(dish.diet)}{dish.jain_friendly ? " · Jain-friendly" : ""} · Spice {dish.spice_level}/5</span>
+      {!compact && <p>{dish.allergens_known ? dish.allergens.length ? `Contains ${dish.allergens.map(item => item.replaceAll("_", " ")).join(", ")}` : "Catalogue lists no allergens" : "Allergen details unavailable"}</p>}
+      <Notice>{error}</Notice>
+    </div>
+    <div className="dish-price"><b>{money(dish.price)}</b><small><Clock3 size={13} /> {dish.estimated_delivery_minutes} min</small></div>
+    <button className="button secondary small" disabled={!available || busy} aria-label={`Add ${dish.name}`} onClick={async () => {
+      await edit({ operation: "add", dish_id: dish.dish_id }); setAdded(true);
+    }}>{added && count ? <Check size={17} /> : <Plus size={17} />} {count || (compact ? "" : "Add")}</button>
+  </div>;
+}
+export function RestaurantCard({ restaurant, compact = false }: { restaurant: Restaurant; compact?: boolean }) {
+  return <article className={`restaurant-card ${compact ? "compact" : ""}`}>
+    <div className="restaurant-top"><div className="restaurant-icon"><Utensils size={22} /></div>
+      <div><span className="overline">{restaurant.cuisine}</span><h3><Link to={`/explore/${restaurant.restaurant_id}`}>{restaurant.name}</Link></h3></div>
+      <span className="rating"><Star size={14} fill="currentColor" /> {restaurant.rating.toFixed(1)}</span></div>
+    <div className="restaurant-meta"><span className={restaurant.open_now ? "open-status" : "closed-status"}>{restaurant.open_now ? "Accepting orders" : "Closed"}</span>
+      {restaurant.estimated_delivery_minutes !== null && <span><Clock3 size={14} /> From {restaurant.estimated_delivery_minutes} min</span>}</div>
+    {restaurant.matching_dishes.slice(0, compact ? 2 : 3).map(dish => <DishRow compact key={dish.dish_id} dish={dish} available={restaurant.open_now} />)}
+    <Link className="text-link card-link" to={`/explore/${restaurant.restaurant_id}`}>See menu <ArrowRight size={16} /></Link>
+  </article>;
+}
+export function Explore() {
+  const { user } = useStore();
+  const [rows, setRows] = useState<Restaurant[]>();
+  const [error, setError] = useState("");
+  const [page, setPage] = useState(0);
+  const [params, setParams] = useState("");
+  useEffect(() => {
+    let current = true;
+    const query = new URLSearchParams(params);
+    query.set("offset", String(page * 9));
+    query.set("limit", "9");
+    setRows(undefined); setError("");
+    void api<{ restaurants: Restaurant[] }>(`/api/restaurants?${query}`).then(data => { if (current) setRows(data.restaurants); })
+      .catch(reason => { if (current) setError(messageFor(reason)); });
+    return () => { current = false; };
+  }, [params, page]);
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new URLSearchParams();
+    for (const [key, value] of new FormData(event.currentTarget)) if (typeof value === "string" && value.trim()) values.set(key, value.trim());
+    setPage(0); setParams(values.toString());
+  }
+  return <section className="page-width"><div className="page-heading"><span className="eyebrow">{user?.profile?.city}</span><h1>Explore restaurants</h1>
+    <p>Discover dishes that fit your saved dietary, allergy and budget settings.</p></div>
+    <form className="filters panel" onSubmit={search}>
+      <label>Search<input type="search" name="query" placeholder="Dish, cuisine or restaurant" /></label>
+      <label>Max price (₹)<input type="number" name="max_price" min="1" placeholder="Any" /></label>
+      <label>Max delivery (min)<input type="number" name="max_eta" min="1" max="180" placeholder="Any" /></label>
+      <label>Availability<select name="open_now"><option value="true">Open now</option><option value="false">Include closed</option></select></label>
+      <button className="button"><Search size={17} /> Search</button>
+    </form>
+    <Notice>{error}</Notice>{!rows && !error && <Spinner />}
+    {rows && (rows.length ? <div className="restaurant-grid">{rows.map(restaurant => <RestaurantCard restaurant={restaurant} key={restaurant.restaurant_id} />)}</div>
+      : <div className="empty panel"><Search /><h2>No matching restaurants</h2><p>Try another dish or adjust your filters.</p></div>)}
+    {rows && (page > 0 || rows.length === 9) && <div className="pagination">
+      <button className="button secondary" disabled={!page} onClick={() => setPage(page - 1)}><ArrowLeft size={16} /> Previous</button>
+      <span>Page {page + 1}</span><button className="button secondary" disabled={rows.length < 9} onClick={() => setPage(page + 1)}>Next <ArrowRight size={16} /></button></div>}
+  </section>;
+}
+export function MenuPage() {
+  const { id } = useParams();
+  const [restaurant, setRestaurant] = useState<Restaurant>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let current = true;
+    setRestaurant(undefined); setError("");
+    void api<{ restaurant: Restaurant }>(`/api/restaurants/${id}/menu?limit=30`).then(data => { if (current) setRestaurant(data.restaurant); })
+      .catch(reason => { if (current) setError(messageFor(reason)); });
+    return () => { current = false; };
+  }, [id]);
+  return <section className="page-width narrow"><Link className="text-link back" to="/explore"><ArrowLeft size={17} /> Explore restaurants</Link>
+    <Notice>{error}</Notice>{!restaurant && !error && <Spinner />}
+    {restaurant && <><div className="page-heading"><span className="eyebrow">{restaurant.cuisine} · {restaurant.city}</span><h1>{restaurant.name}</h1>
+      <p>{restaurant.open_now ? "Accepting orders" : "Closed"} · {restaurant.rating.toFixed(1)} restaurant rating</p></div>
+      <div className="panel menu-list"><h2>Menu</h2>{restaurant.matching_dishes.length === 0 && <p>No dishes match your saved preferences.</p>}
+        {restaurant.matching_dishes.map(dish => <DishRow key={dish.dish_id} dish={dish} available={restaurant.open_now} />)}</div></>}
+  </section>;
+}
+export function Shield({ cart, confirmation }: { cart: CartView; confirmation?: string }) {
+  return <section className="safety"><h3><ShieldCheck size={19} /> Genie Safety Shield</h3>
+    {cart.safety_checks.length ? <ul>{cart.safety_checks.map(check => <li key={check.key} className={check.ok ? "" : "failed"}>
+      {check.ok ? <Check size={14} /> : <X size={14} />} {check.message}</li>)}</ul> : <p>Checks appear after you add food.</p>}
+    <p>{confirmation ?? "Approval required at checkout"}</p>
+    {cart.safety_checks.length > 0 && <small>Allergen checks use catalogue data. Cross-contact is possible.</small>}
+  </section>;
+}
+export function CartPanel({ standalone = false }: { standalone?: boolean }) {
+  const { cart, setActive, refreshCart } = useStore();
+  const [preview, setPreview] = useState<View>();
+  const [quoteRevision, setQuoteRevision] = useState<number>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const controls = useCartEdit();
+  const navigate = useNavigate();
+  if (!cart) return <div className="cart-panel"><h2>Your cart</h2><Spinner /></div>;
+  const current = cart;
+  const validPreview = preview && quoteRevision === current.revision;
+  const stage2 = validPreview && "code" in preview;
+  async function checkout() {
+    setBusy(true); setError("");
+    try {
+      if (!validPreview) {
+        setPreview(await api("/api/cart/preview", "POST"));
+        setQuoteRevision(current.revision);
+      } else {
+        const result = await api<OrderView | z.output<typeof stageSchema>>("/api/orders", "POST", { confirmation_id: preview.confirmation_id });
+        if ("code" in result) setPreview(result);
+        else { setPreview(undefined); setActive(result); await refreshCart(); navigate(`/orders/${result.order_id}`); }
+      }
+    } catch (reason) { setError(messageFor(reason)); setPreview(undefined); }
+    finally { setBusy(false); }
+  }
+  return <aside className={`cart-panel ${standalone ? "standalone panel" : ""}`} aria-label="Live cart">
+    <div className="cart-heading"><span className="cart-mark"><ShoppingBag size={19} /></span><div><h2>Your cart</h2>
+      <small>{cart.restaurant?.name ?? "Ready when you are"}</small></div></div>
+    {!cart.items.length ? <div className="cart-empty"><ShoppingBag size={34} /><h3>Your cart is empty</h3><p>Add a dish from Genie or explore a menu.</p><Link to="/explore" className="text-link">Explore restaurants <ArrowRight size={15} /></Link></div> : <>
+      <div className="cart-items">{cart.items.map(item => <div className="cart-item" key={item.dish_id}>
+        <div className="dish-icon" aria-hidden="true"><Utensils size={16} /></div><div><b>{item.name}</b><small>{money(item.price)} each</small>
+          <div className="stepper"><button type="button" disabled={controls.busy} aria-label={`Decrease ${item.name}`} onClick={() => void controls.edit({
+            operation: item.quantity === 1 ? "remove" : "set", dish_id: item.dish_id, quantity: Math.max(1, item.quantity - 1)
+          })}><Minus size={14} /></button><span>{item.quantity}</span><button type="button" disabled={controls.busy} aria-label={`Increase ${item.name}`} onClick={() =>
+            void controls.edit({ operation: "set", dish_id: item.dish_id, quantity: item.quantity + 1 })}><Plus size={14} /></button></div></div>
+        <button className="icon" aria-label={`Remove ${item.name}`} disabled={controls.busy} onClick={() => void controls.edit({ operation: "remove", dish_id: item.dish_id })}><Trash2 size={17} /></button>
+      </div>)}</div>
+      <button className="quiet clear-cart" disabled={controls.busy} onClick={() => void controls.edit({ operation: "clear" })}>Clear cart</button>
+      <dl className="cart-totals"><div><dt>Subtotal</dt><dd>{money(cart.subtotal)}</dd></div><div><dt>Delivery fee</dt><dd>{money(cart.fees)}</dd></div>
+        <div className="total"><dt>Total</dt><dd>{money(cart.total)}</dd></div><div><dt>Remaining budget</dt><dd>{money(cart.remaining_budget)}</dd></div>
+        <div><dt>Estimated delivery</dt><dd>{cart.estimated_delivery_minutes} min</dd></div></dl>
+    </>}
+    <Shield cart={cart} confirmation={validPreview ? stage2 ? "Second approval required" : "Preview ready for approval" : undefined} />
+    <Notice>{error || controls.error}</Notice>
+    {cart.items.length > 0 && <>
+      {validPreview && <p className="checkout-copy">{stage2 ? "Please approve again to place this high-value order." : "Review these items and approve the simulated order."}</p>}
+      <button className="button checkout" disabled={busy || cart.safety_checks.some(check => !check.ok)} onClick={() => void checkout()}>
+        {busy ? "Checking…" : stage2 ? `Confirm again · ${money(preview.total)}` : validPreview ? `Confirm order · ${money(preview.total)}` : "Preview order"}<ArrowRight size={17} />
+      </button></>}
+  </aside>;
+}
+export function CartPage() {
+  return <section className="page-width narrow"><div className="page-heading"><h1>Cart & checkout</h1><p>Review your items, total and delivery estimate before you approve.</p></div><CartPanel standalone /></section>;
+}
+export function Orders() {
+  const live = useTracking();
+  const [history, setHistory] = useState<OrderView[]>();
+  const [error, setError] = useState("");
+  useEffect(() => { void api<{ orders: OrderView[] }>("/api/orders").then(data => setHistory(data.orders)).catch(reason => setError(messageFor(reason))); }, []);
+  const orders = live ?? history;
+  return <section className="page-width narrow"><div className="page-heading"><span className="eyebrow">Simulated delivery</span><h1>Order history</h1>
+    <p>Follow current deliveries and review past orders.</p></div><Notice>{error}</Notice>
+    {!orders && !error && <Spinner />}
+    {orders?.length === 0 && <div className="empty panel"><ShoppingBag /><h2>No orders yet</h2><Link className="button" to="/genie">Start with Genie</Link></div>}
+    <div className="order-list">{orders?.map(order => <Link key={order.order_id} className="order-row panel" to={`/orders/${order.order_id}`}>
+      <div><h3>{order.restaurant}</h3><p>{order.items.map(item => `${item.quantity} × ${item.name}`).join(", ")}</p></div>
+      <div><b>{money(order.total)}</b><span>{statusLabel(order.status)}</span></div><ArrowRight size={17} />
+    </Link>)}</div>
+  </section>;
+}
+export function Tracking() {
+  const { id } = useParams();
+  const live = useTracking(id);
+  const [record, setRecord] = useState<OrderView>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void api<OrderView>(`/api/orders/${id}`).then(setRecord).catch(reason => setError(messageFor(reason))); }, [id]);
+  const order = record?.status === "CANCELLED" ? record : live?.[0] ?? record;
+  return <section className="page-width narrow"><Link className="text-link back" to="/orders"><ArrowLeft size={16} /> Order history</Link>
+    <div className="page-heading"><span className="eyebrow">Simulated delivery</span><h1>{order ? statusLabel(order.status) : "Track order"}</h1>
+      {order && <p>{order.restaurant} · {money(order.total)} · Original ETA {order.estimated_delivery_minutes} min</p>}</div>
+    <Notice>{error}</Notice>{!order && !error && <Spinner />}
+    {order && <div className="panel tracking"><h2>Delivery timeline</h2>
+      <ol>{(order.status === "CANCELLED" ? [...new Set([...order.events.map(event => event.status), "CANCELLED"])] :
+        ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]).map(status => {
+        const event = order.events.find(row => row.status === status);
+        return <li key={status} className={event ? "complete" : ""}><span>{event ? <Check size={15} /> : null}</span>
+          <div><b>{statusLabel(status)}</b>{event && <small>{new Date(event.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</small>}</div></li>;
+      })}</ol>
+      <h3>Items</h3><ul className="tracking-items">{order.items.map(item => <li key={item.dish_id}>{item.quantity} × {item.name}<b>{money(item.price * item.quantity)}</b></li>)}</ul>
+      {["PLACED", "ACCEPTED"].includes(order.status) && <button className="button secondary" disabled={busy} onClick={async () => {
+        setBusy(true); setError("");
+        try { setRecord(await api<OrderView>(`/api/orders/${id}/cancel`, "POST")); }
+        catch (reason) { setError(messageFor(reason)); }
+        finally { setBusy(false); }
+      }}>{busy ? "Cancelling…" : "Cancel simulated order"}</button>}
+    </div>}
+  </section>;
+}
