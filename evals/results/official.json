@@ -1,0 +1,20 @@
+{
+  "status": "blocked",
+  "message": "No live model was configured on the target. Zero official intents ran.",
+  "official_intents": 40,
+  "tested": 0,
+  "passed": 0,
+  "failed": 0,
+  "constraint_violations": 0,
+  "success_rate": null,
+  "constraint_violation_rate": null,
+  "average_tool_calls": null,
+  "average_latency_ms": null,
+  "p95_latency_ms": null,
+  "tokens": null,
+  "estimated_cost_usd": null,
+  "model": null,
+  "at": "2026-12-23T10:49:15.178Z",
+  "commit": "2c2cd6a33ac9e5081a4393f19b04aac454901705",
+  "tasks": []
+}

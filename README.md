@@ -101,6 +101,6 @@ After an authorized deployment, verify `/health`, the exact `/api/eval/token` co
 
 ## Architecture and limitations
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for service boundaries, transaction guarantees and diagrams. The catalogue check uses declared allergen metadata. Cross-contact remains possible. Travel is a straight-line estimate from catalogue and profile coordinates with a fixed fallback. Group invitations and actual fulfillment are outside the demo.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for service boundaries, transaction guarantees and diagrams, and the [developer report](docs/DEVELOPER_REPORT.md) for local verification and the walkthrough. The catalogue check uses declared allergen metadata. Cross-contact remains possible. Travel is a straight-line estimate from catalogue and profile coordinates with a fixed fallback. Group invitations and actual fulfillment are outside the demo.
 
 Codex assisted with archive inspection, planning, implementation, generated landing photography, test authoring and local checks. Review the code and Git history before competition submission. The design decisions recorded in the plan and architecture were checked against the supplied brief and observed dataset. No independent human review is recorded.
