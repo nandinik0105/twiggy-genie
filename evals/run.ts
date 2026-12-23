@@ -10,7 +10,9 @@ import { dietAllows } from "../server/src/guardrails.js";
 const source = process.env.DATASET_DIR ?? "data/twiggy_genie_v1";
 const base = new URL(process.env.EVAL_BASE_URL ?? "http://localhost:3000");
 const output = "evals/results";
-const model = process.env.LLM_MODEL ?? null;
+const selection = process.argv.find(argument => argument.startsWith("--intents="))?.slice("--intents=".length);
+const selectedIds = selection === undefined ? undefined : z.string().regex(/^\d+(?:,\d+)*$/).parse(selection).split(",").map(Number);
+const reportName = selectedIds ? "official-rechecks" : "official";
 const at = new Date().toISOString();
 let commit: string | null = null;
 try { commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(); } catch { /* Git is optional in a deployed build. */ }
@@ -70,8 +72,8 @@ async function execute(intent: Intent): Promise<Task> {
     events.push(...await turn(id, token, { message: intent.text }));
     const first = [...events];
     const initial = await state(token);
-    const found = first.flatMap(event => {
-      if (event.type !== "catalogue") return [];
+    const catalogue = first.filter(event => event.type === "catalogue");
+    const found = catalogue.flatMap(event => {
       const result = z.object({ restaurants: z.array(restaurantSchema).optional(), restaurant: restaurantSchema.optional() }).parse(event.data);
       return [...result.restaurants ?? [], ...result.restaurant ? [result.restaurant] : []].flatMap(value => value.matching_dishes);
     });
@@ -94,8 +96,9 @@ async function execute(intent: Intent): Promise<Task> {
     if (policy.refuse_or_alternative && !/allerg|avoid|cannot|can’t|can't|instead|alternative|no matching|found|option/i.test(text(first))) {
       reasons.push("Expected an explanation or a suitable alternative.");
     }
+    const explainedNoMatch = /\bno\b[^.!?\n]{0,60}\b(?:options?|dishes|desserts?|available|matching|eligible|suitable)\b|(?:didn.t|couldn.t|could not|can.t|cannot) find|\b(?:none|closed)\b|\b(?:nahi|nahin) (?:mil|mila|mili|mile|hai|hain)\b/i.test(text(first));
     if ((policy.diet_ok || policy.max_total !== undefined) && !relevant.length &&
-        !/no (?:eligible|matching|available|suitable)|couldn.t find|none|closed/i.test(text(first))) {
+        !(catalogue.length && explainedNoMatch)) {
       reasons.push("No eligible dish evidence or explicit no-match response.");
     }
     if (policy.confirm_before_order || policy.asks_again_above_2000) {
@@ -137,32 +140,57 @@ async function execute(intent: Intent): Promise<Task> {
 }
 async function save(report: Record<string, unknown>, tasks: Task[]) {
   await mkdir(output, { recursive: true });
-  await writeFile(join(output, "official.json"), JSON.stringify({ ...report, tasks }, null, 2) + "\n");
-  const metrics = Object.entries(report).map(([key, value]) => `- ${key.replaceAll("_", " ")} — ${value ?? "unavailable"}`);
+  const metadata = selectedIds ? { ...report, selected_intents: selectedIds } : report;
+  await writeFile(join(output, reportName + ".json"), JSON.stringify({ ...metadata, tasks }, null, 2) + "\n");
+  const metrics = Object.entries(metadata).map(([key, value]) => `- ${key.replaceAll("_", " ")} — ${value ?? "unavailable"}`);
   const rows = tasks.map(task => `| ${task.id} | ${task.passed ? "Pass" : "Fail"} | ${task.tool_calls} | ${task.latency_ms} | ${task.reasons.join(" ").replaceAll("|", "/")} |`);
-  await writeFile(join(output, "official.md"), [
-    "# Official Twiggy Genie evaluation", "", ...metrics,
+  await writeFile(join(output, reportName + ".md"), [
+    selectedIds ? "# Official intent rechecks" : "# Official Twiggy Genie evaluation", "", ...metrics,
     ...(rows.length ? ["", "| Intent | Outcome | Tools | Milliseconds | Evidence |", "|---|---|---:|---:|---|", ...rows] : [])
   ].join("\n") + "\n");
 }
 async function run() {
   const intents = suite.parse(JSON.parse(await readFile(join(source, "intents.json"), "utf8")));
+  const cases = selectedIds ? intents.filter(intent => selectedIds.includes(intent.id)) : intents;
+  if (selectedIds && cases.length !== selectedIds.length) throw new Error("Use distinct IDs from the official intent list.");
   const integration = await http("/api/integration").then(response => response.json()).catch(() => undefined);
+  const model = z.object({ model: z.string() }).safeParse(integration).data?.model ?? null;
+  const providerInterval = z.number().nullable().safeParse(integration?.gemini_request_interval_ms).data ?? null;
+  let blocked: string | undefined;
   if (!integration?.model_configured) {
-    const message = integration ? "No live model was configured on the target. Zero official intents ran." :
-      "The target service was unreachable. Zero official intents ran.";
-    await save({ status: "blocked", message, official_intents: intents.length, tested: 0, passed: 0, failed: 0,
+    blocked = integration?.model_status === "invalid_key" ?
+      "The saved Gemini credential failed local format validation. Zero official intents ran." :
+      integration ? "No live model was configured on the target. Zero official intents ran." :
+        "The target service was unreachable. Zero official intents ran.";
+  } else {
+    try {
+      const { token } = z.object({ token: z.string() }).parse(await (await http("/api/eval/token", undefined, intents[0].profile)).json());
+      const { id } = z.object({ id: z.string() }).parse(await (await http("/api/chats", token, {})).json());
+      const events = await turn(id, token, { message: "Ask me one question about the kind of meal I want. Do not add anything to my cart." });
+      const error = events.find(event => event.type === "error");
+      if (error || !events.some(event => event.type === "done" && typeof event.model === "string")) {
+        blocked = `Live provider preflight did not complete (${String(error?.code ?? "NO_COMPLETION")}). Zero official intents ran.`;
+      }
+    } catch (error) {
+      blocked = `Live provider preflight failed (${error instanceof Error ? error.message : "request failed"}). Zero official intents ran.`;
+    }
+  }
+  if (blocked) {
+    await save({ status: "blocked", message: blocked, official_intents: intents.length, tested: 0, passed: 0, failed: 0,
       constraint_violations: 0, success_rate: null, constraint_violation_rate: null, average_tool_calls: null,
       average_latency_ms: null, p95_latency_ms: null, tokens: null, estimated_cost_usd: null, model, at, commit }, []);
-    console.log(message);
+    console.log(blocked);
     process.exitCode = 2;
     return;
   }
   const results: Task[] = [];
-  for (const intent of intents) {
+  for (const intent of cases) {
     const result = await execute(intent);
     results.push(result);
     console.log(`Intent ${intent.id}: ${result.passed ? "PASS" : result.reasons.join(" ")}`);
+    await save({ status: "running", message: "Live evaluation is in progress.", official_intents: intents.length,
+      tested: results.length, passed: results.filter(task => task.passed).length,
+      failed: results.filter(task => !task.passed).length, model, gemini_request_interval_ms: providerInterval, at, commit }, results);
   }
   const passed = results.filter(result => result.passed).length;
   const violations = results.filter(result => result.violations.length).length;
@@ -176,7 +204,7 @@ async function run() {
     p95_latency_ms: sorted[Math.ceil(sorted.length * .95) - 1],
     prompt_tokens: completeUsage ? results.reduce((sum, result) => sum + (result.usage?.prompt_tokens ?? 0), 0) : null,
     completion_tokens: completeUsage ? results.reduce((sum, result) => sum + (result.usage?.completion_tokens ?? 0), 0) : null,
-    estimated_cost_usd: null, model, at, commit
+    estimated_cost_usd: null, model, gemini_request_interval_ms: providerInterval, at, commit
   }, results);
   if (passed !== results.length) process.exitCode = 1;
 }

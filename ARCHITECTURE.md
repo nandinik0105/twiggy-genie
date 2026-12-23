@@ -5,7 +5,7 @@ flowchart LR
   Browser[React and Vite browser] -->|REST and SSE| Express[Express service]
   Assistant[External MCP assistant] -->|Bearer Streamable HTTP| MCP[MCP SDK endpoint]
   Express --> Genie[Genie chat]
-  Genie -->|OpenAI compatible streaming| Model[Configured model]
+  Genie -->|Provider streaming API| Model[Configured model]
   Genie -->|Authenticated loopback MCP client| MCP
   MCP --> Commerce[Commerce services]
   Express --> Commerce
@@ -58,6 +58,8 @@ The confirmation record stores the credential hash, bound identity, cart and pro
 Genie uses an official SDK client on the local HTTP endpoint. Its short-lived delegated bearer credential is removed after each turn. The model never receives `place_order` or checkout credentials. The application stores the pending stage in the owned conversation and submits the tool call after a distinct explicit approval. Secrets are omitted from chat SSE and message data returned to the browser. External assistants hold their own approvals and credentials and must make consent checks in their interface.
 
 The chat system sends profile restrictions, structured active limits, recent conversation and optional order-derived preferences. Only the configured provider produces model output. Genie streams text and sanitized tool events. Turn, tool and iteration limits bound execution. Backend results are authoritative for placement and delivery status. The model can still make incorrect recommendations or describe results poorly, which is a focus of the live evaluation.
+
+Gemini Helium and the supported Gemini Flash-Lite models use Google's native streaming API. Genie preserves tool identifiers and opaque thought signatures for provider round trips. The native adapter spaces generation requests when configured, observes retry timing for reported per-minute quotas, and makes bounded retries on transient server failures.
 
 ## Tracking and evaluation
 

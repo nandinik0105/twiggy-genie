@@ -10,6 +10,7 @@ export const config = z.object({
   LLM_PROVIDER: z.enum(["gemini", "groq", "openrouter"]).default("gemini"),
   LLM_API_KEY: z.string().optional(),
   LLM_MODEL: z.string().optional(),
+  GEMINI_REQUEST_INTERVAL_MS: z.coerce.number().int().min(0).max(60000).default(0),
   CONFIRMATION_TTL_SECONDS: int(300, 5, 1800),
   ORDER_SIMULATION_SPEED: z.coerce.number().min(1).max(3600).default(1),
   DELIVERY_FEE_PAISE: int(0, 0, 100000),

@@ -38,6 +38,10 @@ Open [the local application](http://localhost:3000). For frontend hot reload, se
 
 Set `LLM_PROVIDER` to `gemini`, `groq` or `openrouter`. Set `LLM_API_KEY` and `LLM_MODEL` to a tool-calling model available on that account. Browse, manual checkout and external MCP work independently of the built-in model configuration.
 
+On Windows, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gemini-local.ps1 -StoreKey` to enter a Gemini key at a masked prompt. If terminal paste fails, copy the raw key in Google AI Studio and add `-FromClipboard` to the store command. The script validates the raw key's format and saves it under the current Windows user's local application data directory using DPAPI. To start Twiggy Genie with that key, run the command without a store flag. The default model is `gemini-3.5-flash-lite`. Use `-Model` to select another Gemini model. Run `npm run eval` against the started service to evaluate all official intents.
+
+Set `GEMINI_REQUEST_INTERVAL_MS` in the environment that starts the service to pace native Gemini requests. The example uses 4,250 ms. For a five-request-per-minute project, use 12,250 ms. The 40-intent run can take several minutes because some intents make multiple provider requests.
+
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string |
@@ -92,6 +96,8 @@ npm test
 For full integration coverage, point `DATABASE_URL` at an **isolated, seeded test database** and set `TEST_DATABASE=1` before running `npm test`. Integration tests temporarily modify a few catalogue fields and restore them. Run `npm run test:browser` against the built application with Chrome available. Set `E2E_BASE_URL` for a different test origin.
 
 Start an instance with a real model before running `npm run eval`. The runner submits all 40 official requests through the chat endpoint and checks the resulting catalogue evidence, cart, approvals and orders. It records reasons, timings, counters and provider usage when available. Set `EVAL_BASE_URL` to target a different instance. Run at a time when the catalogue has open restaurants in Asia/Kolkata for meaningful ordering coverage. See the [recorded official run](evals/results/official.md). Intent 5 has a ₹400 saved cap and expects high-value confirmation above ₹2,000. The cap remains authoritative.
+
+To reproduce a targeted recheck without overwriting the 40-intent report, run `npm run eval -- --intents=2`, or supply a comma-separated list. Rechecks write to `evals/results/official-rechecks.json` and `.md`.
 
 ## Deployment
 

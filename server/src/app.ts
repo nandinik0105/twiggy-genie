@@ -15,7 +15,7 @@ import {
 } from "./commerce.js";
 import { config, db } from "./config.js";
 import { AppError, failure } from "./errors.js";
-import { modelConfigured } from "./llm.js";
+import { modelConfigured, modelStatus } from "./llm.js";
 import { handleMcp, tools } from "./mcp.js";
 
 function limiter(limit: number, windowMs = 15 * 60000) {
@@ -88,7 +88,10 @@ export function createApp() {
   app.get("/api/cities", async (_req, res) => res.json({ cities: await cities() }));
   app.get("/api/integration", (_req, res) => res.json({
     endpoint: new URL("/mcp", config.APP_BASE_URL).href, tools: tools.map(({ name, description }) => ({ name, description })),
-    model_configured: modelConfigured()
+    model_configured: modelConfigured(),
+    model_status: modelStatus(),
+    gemini_request_interval_ms: config.LLM_PROVIDER === "gemini" ? config.GEMINI_REQUEST_INTERVAL_MS : null,
+    model: modelConfigured() ? config.LLM_MODEL : null
   }));
   app.get("/api/evaluations", async (_req, res) => {
     try {

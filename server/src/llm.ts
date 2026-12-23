@@ -1,35 +1,62 @@
 import { z } from "zod";
 import { config } from "./config.js";
 import { AppError } from "./errors.js";
+import { geminiTurn, type GeminiPart } from "./gemini.js";
 
 const providers = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
   groq: "https://api.groq.com/openai/v1/chat/completions",
   openrouter: "https://openrouter.ai/api/v1/chat/completions"
 };
-export const modelConfigured = () => Boolean(config.LLM_API_KEY && config.LLM_MODEL);
-export type FunctionCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+export function modelStatus() {
+  if (!config.LLM_API_KEY || !config.LLM_MODEL) return "missing";
+  if (config.LLM_PROVIDER === "gemini" && !/^[A-Za-z0-9._-]{30,200}$/.test(config.LLM_API_KEY)) return "invalid_key";
+  return "ready";
+}
+export const modelConfigured = () => modelStatus() === "ready";
+const googleToolMetadata = z.object({ google: z.object({ thought_signature: z.string().max(100000) }) });
+export type FunctionCall = {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+  extra_content?: z.output<typeof googleToolMetadata>;
+};
 export type ModelTool = { type: "function"; function: { name: string; description?: string; parameters: object } };
 export type ModelMessage = {
   role: "system" | "user" | "assistant" | "tool"; content: string | null; tool_calls?: FunctionCall[]; tool_call_id?: string
+  geminiParts?: GeminiPart[];
 };
 const deltaSchema = z.object({
   choices: z.array(z.object({ delta: z.object({ content: z.string().nullish(), tool_calls: z.array(z.object({
     index: z.number().int().min(0).max(24), id: z.string().optional(),
+    extra_content: z.unknown().optional(),
     function: z.object({ name: z.string().optional(), arguments: z.string().optional() }).optional()
   })).optional() }).optional() })).optional(),
   usage: z.object({ prompt_tokens: z.number(), completion_tokens: z.number() }).nullish(),
   error: z.unknown().optional()
 });
 export async function modelTurn(messages: ModelMessage[], tools: ModelTool[], signal: AbortSignal, text: (value: string) => void) {
+  if (modelStatus() === "invalid_key") throw new AppError("MODEL_KEY_FORMAT", "The Gemini key has an invalid format. Save the raw API key again.", 503);
   if (!modelConfigured()) throw new AppError("MODEL_UNCONFIGURED", "Genie requires a configured model provider. You can still browse and order from the catalogue.", 503);
+  if (config.LLM_PROVIDER === "gemini" &&
+      /^(?:gemini-helium|gemini-3\.(?:1|5)-flash-lite)$/.test(config.LLM_MODEL ?? "")) {
+    return geminiTurn(config.LLM_API_KEY!, config.LLM_MODEL!, messages, tools, signal, text);
+  }
   const response = await fetch(providers[config.LLM_PROVIDER], {
     method: "POST", signal, headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.LLM_API_KEY}` },
     body: JSON.stringify({ model: config.LLM_MODEL, messages, tools: tools.length ? tools : undefined,
-      stream: true, stream_options: config.LLM_PROVIDER === "gemini" ? undefined : { include_usage: true } })
+      stream: true, stream_options: { include_usage: true } })
   });
-  if (!response.ok || !response.body) throw new AppError(response.status === 429 ? "MODEL_RATE_LIMIT" : "MODEL_UNAVAILABLE",
-    response.status === 429 ? "The model is busy. Try again shortly." : "The configured model could not respond.", 503);
+  if (!response.ok || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    if (response.status === 401 || response.status === 403) {
+      throw new AppError("MODEL_AUTH_FAILED", "The model provider rejected the configured credentials or permissions.", 503);
+    }
+    if (response.status === 404) throw new AppError("MODEL_NOT_FOUND", "The configured model is unavailable for this project.", 503);
+    if (response.status === 429) throw new AppError("MODEL_RATE_LIMIT", "The model provider rate limit or quota was reached.", 503);
+    if (response.status === 400) throw new AppError("MODEL_REQUEST_REJECTED", "The model provider rejected the request.", 502);
+    throw new AppError("MODEL_UNAVAILABLE", "The configured model could not respond.", 503);
+  }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const calls = new Map<number, FunctionCall>();
@@ -61,6 +88,8 @@ export async function modelTurn(messages: ModelMessage[], tools: ModelTool[], si
         for (const part of delta?.tool_calls ?? []) {
           const call = calls.get(part.index) ?? { id: "", type: "function" as const, function: { name: "", arguments: "" } };
           if (part.id) call.id = part.id;
+          const metadata = googleToolMetadata.safeParse(part.extra_content);
+          if (metadata.success) call.extra_content = metadata.data;
           call.function.name += part.function?.name ?? "";
           call.function.arguments += part.function?.arguments ?? "";
           if (call.function.arguments.length > 12000) throw new AppError("MODEL_RESPONSE_LIMIT", "Tool arguments exceeded their limit.", 502);
@@ -74,5 +103,5 @@ export async function modelTurn(messages: ModelMessage[], tools: ModelTool[], si
   }
   return { content, calls: [...calls.entries()].sort(([a], [b]) => a - b).map(([index, call]) => ({
     ...call, id: call.id || `twiggy_call_${index}`
-  })), usage };
+  })), usage, geminiParts: undefined };
 }

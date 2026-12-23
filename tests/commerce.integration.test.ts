@@ -203,7 +203,7 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     const originalFetch = globalThis.fetch;
     const originalKey = config.LLM_API_KEY;
     const originalModel = config.LLM_MODEL;
-    config.LLM_API_KEY = "test-only";
+    config.LLM_API_KEY = "mock-credential-for-integration-tests-only";
     config.LLM_MODEL = "mock-model-for-integration";
     const calls = [
       { name: "add_to_cart", args: { dish_id: "D0001", quantity: 1 } },
@@ -219,10 +219,15 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
       if (!String(url).startsWith("https:")) return originalFetch(url, options);
       const body = JSON.parse(String(options?.body));
       expect(body.tools.some((tool: { function: { name: string } }) => tool.function.name === "place_order")).toBe(false);
+      if ([1, 2, 4, 5].includes(index)) {
+        const lastCall = body.messages.findLast((message: { tool_calls?: object[] }) => message.tool_calls);
+        expect(lastCall.tool_calls[0].extra_content.google.thought_signature).toBe("mock-signature-" + index);
+      }
       const step = calls[index++];
       if (!step) throw new Error("Unexpected mocked model turn");
       const delta = "name" in step ? { tool_calls: [{ index: 0, id: "test_" + index,
-        function: { name: step.name, arguments: JSON.stringify(step.args) } }] } : { content: step.content };
+        function: { name: step.name, arguments: JSON.stringify(step.args) },
+        extra_content: { google: { thought_signature: "mock-signature-" + index } } }] } : { content: step.content };
       return new Response("data: " + JSON.stringify({ choices: [{ delta }] }) + "\n\ndata: [DONE]\n\n",
         { headers: { "Content-Type": "text/event-stream" } });
     });
@@ -230,6 +235,7 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
       const first = await post(`/api/chats/${id}/stream`, token, { message: "Order me Mysore Masala Dosa" }).expect(200);
       expect(first.text).toContain('"name":"preview_order","status":"success"');
       expect(first.text).not.toContain("confirmation_id");
+      expect(first.text).not.toContain("mock-signature");
       expect(await db.order.count({ where: { userId } })).toBe(0);
       const second = await post(`/api/chats/${id}/stream`, token, { message: "Make it two" }).expect(200);
       expect(second.text).toContain('"name":"update_cart","status":"success"');

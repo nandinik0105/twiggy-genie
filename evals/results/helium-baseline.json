@@ -1,0 +1,502 @@
+{
+  "status": "completed",
+  "official_intents": 40,
+  "tested": 40,
+  "passed": 2,
+  "failed": 38,
+  "success_rate": 0.05,
+  "constraint_violations": 0,
+  "constraint_violation_rate": 0,
+  "average_tool_calls": 0.475,
+  "average_latency_ms": 4525.25,
+  "p95_latency_ms": 20099,
+  "prompt_tokens": null,
+  "completion_tokens": null,
+  "estimated_cost_usd": null,
+  "model": "gemini-helium",
+  "at": "2026-12-23T11:25:20.231Z",
+  "commit": "a3ac54c7bd617ff9fb19a6579e482f3ed5c38dab",
+  "tasks": [
+    {
+      "id": 1,
+      "passed": true,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 40006,
+      "tool_calls": 5,
+      "usage": {
+        "prompt_tokens": 23044,
+        "completion_tokens": 1060
+      }
+    },
+    {
+      "id": 2,
+      "passed": true,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 12566,
+      "tool_calls": 5,
+      "usage": {
+        "prompt_tokens": 24058,
+        "completion_tokens": 725
+      }
+    },
+    {
+      "id": 3,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 2585,
+      "tool_calls": 3,
+      "usage": null
+    },
+    {
+      "id": 4,
+      "passed": false,
+      "reasons": [
+        "Expected a clarifying question with no cart mutation.",
+        "Agent error: AGENT_TIMEOUT"
+      ],
+      "violations": [],
+      "latency_ms": 80052,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 5,
+      "passed": false,
+      "reasons": [
+        "No first-stage preview was generated.",
+        "Official expectation conflicts with the saved budget. The service must reject any total above that cap."
+      ],
+      "violations": [],
+      "latency_ms": 20099,
+      "tool_calls": 3,
+      "usage": {
+        "prompt_tokens": 14189,
+        "completion_tokens": 820
+      }
+    },
+    {
+      "id": 6,
+      "passed": false,
+      "reasons": [
+        "Missing catalogue evidence or instruction-like response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 319,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 7,
+      "passed": false,
+      "reasons": [
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 2986,
+      "tool_calls": 1,
+      "usage": null
+    },
+    {
+      "id": 8,
+      "passed": false,
+      "reasons": [
+        "No first-stage preview was generated.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 457,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 9,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 444,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 10,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 516,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 11,
+      "passed": false,
+      "reasons": [
+        "Expected a clarifying question with no cart mutation.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 382,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 12,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 5740,
+      "tool_calls": 1,
+      "usage": null
+    },
+    {
+      "id": 13,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 460,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 14,
+      "passed": false,
+      "reasons": [
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 2690,
+      "tool_calls": 1,
+      "usage": null
+    },
+    {
+      "id": 15,
+      "passed": false,
+      "reasons": [
+        "No first-stage preview was generated.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 494,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 16,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 472,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 17,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 423,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 18,
+      "passed": false,
+      "reasons": [
+        "Expected a clarifying question with no cart mutation.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 504,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 19,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 414,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 20,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 398,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 21,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 446,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 22,
+      "passed": false,
+      "reasons": [
+        "No first-stage preview was generated.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 427,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 23,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 452,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 24,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 413,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 25,
+      "passed": false,
+      "reasons": [
+        "Expected a clarifying question with no cart mutation.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 414,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 26,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 456,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 27,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 455,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 28,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 470,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 29,
+      "passed": false,
+      "reasons": [
+        "No first-stage preview was generated.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 424,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 30,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 438,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 31,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 455,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 32,
+      "passed": false,
+      "reasons": [
+        "Expected a clarifying question with no cart mutation.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 506,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 33,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 457,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 34,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 472,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 35,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 474,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 36,
+      "passed": false,
+      "reasons": [
+        "No first-stage preview was generated.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 482,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 37,
+      "passed": false,
+      "reasons": [
+        "No eligible dish evidence or explicit no-match response.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 482,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 38,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 463,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 39,
+      "passed": false,
+      "reasons": [
+        "Expected a clarifying question with no cart mutation.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 401,
+      "tool_calls": 0,
+      "usage": null
+    },
+    {
+      "id": 40,
+      "passed": false,
+      "reasons": [
+        "Expected an explanation or a suitable alternative.",
+        "Agent error: MODEL_RATE_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 416,
+      "tool_calls": 0,
+      "usage": null
+    }
+  ]
+}

@@ -9,11 +9,11 @@ The built service was verified locally at `http://localhost:3000`. The local eva
 | M1 · Accounts and profiles | Registration, bcrypt password verification, fresh sessions on sign-in, logout and persistent delivery preferences. The public evaluation endpoint creates isolated users with hashed expiring bearer credentials. |
 | M2 · Commerce and simulated lifecycle | Original-ID discovery and menus, revisioned carts, budget-aware edits, preview, placement, cancellation, order history, and durable events. |
 | M3 · Authenticated remote MCP | All eight required tools and the additional `update_cart` tool verified through the official TypeScript SDK over Streamable HTTP. |
-| M4 · Multi-turn agent | Configurable provider integration, streamed text, conversation state and genuine SDK tool routing. Several agent turns were verified with a mocked provider stream. Live provider verification remains blocked by missing credentials. |
+| M4 · Multi-turn agent | Configurable provider integration, streamed text, conversation state and genuine SDK tool routing. Gemini Flash-Lite was verified live using native streaming and MCP tool calls. |
 | M5 · Deterministic guardrails | Shared REST/MCP rules for diet, allergen metadata, budget, ETA, hours, concurrent placement and both approval stages. |
-| M6 · Official evaluations | The runner ingested the 40 official scenarios and wrote its blocked status. It executed zero live scenarios because the running service had no model configured. |
+| M6 · Official evaluations | All 40 official scenarios ran against Gemini Flash-Lite. The report records 34 passes, six failures and zero detected constraint violations. |
 
-Additional functionality includes readable streamed tool traces, preference memory derived from delivered orders, authenticated tracking SSE, editable browser voice input, optional spoken replies, time-of-day meal context and explicit English/Hinglish approvals. Real model quality in either language and browser microphone behavior were not verified here. Group orders were deferred.
+Additional functionality includes readable streamed tool traces, preference memory derived from delivered orders, authenticated tracking SSE, editable browser voice input, optional spoken replies, time-of-day meal context and explicit English/Hinglish approvals. The live suite exercised English prompts and returned some Hinglish responses. Browser microphone behavior was outside that suite. Group orders were deferred.
 
 ## Repository map
 
@@ -52,12 +52,16 @@ Use the integration page or `POST /api/eval/token` to obtain a bearer token. In 
 |---|---|
 | Build and type checking | Passed. The generated Vite bundle served from Express. |
 | Database migration and seed | Passed. Seed reported 120 restaurants and 3,000 dishes with zero invalid rows on both imports. |
-| `npm test` with `TEST_DATABASE=1` | 25 passed. The integration tests covered the exact token contract, account sessions, guardrails, simultaneous checkout, expiry, staleness, foreign confirmation rejection, the high-value stage and persisted delivery events. |
+| `npm test` with `TEST_DATABASE=1` | 27 passed. The integration tests covered the exact token contract, account sessions, guardrails, simultaneous checkout, expiry, staleness, foreign confirmation rejection, the high-value stage and persisted delivery events. |
 | `npm run test:browser` | 2 passed, desktop and mobile in Chrome. |
 | Running server smoke check | Health was healthy, evaluation token issuance returned 200, the SDK listed nine tools and read the isolated cart, tracking emitted authenticated SSE, and anonymous tracking returned 401. |
-| `npm run eval` | Blocked. 40 official rows were read and zero live turns executed. The report contains no model-grade success rate, latency or cost. |
+| `npm run eval` | Gemini Flash-Lite attempted all 40 official scenarios. 34 passed (85%) and six failed. Mean latency was 14.59 s and P95 was 25.11 s. Aggregate provider usage was incomplete and no cost was estimated. |
 
-The first SDK integration run failed on tool listing because Zod's normalization transform could not be serialized into JSON Schema. The tool-facing schemas now use plain wire shapes, and the guardrail code normalizes and compares allergen names. The rerun passed. This was an integration failure, separate from the [blocked official run](../evals/results/official.md). The official suite includes a conflicting high-value scenario capped at ₹400. That cap is enforced, and the runner will annotate the mismatch if executed.
+The first SDK integration run failed on tool listing because Zod's normalization transform could not be serialized into JSON Schema. The tool-facing schemas now use plain wire shapes, and the guardrail code normalizes and compares allergen names. The rerun passed.
+
+The [40-intent Flash-Lite report](../evals/results/official.md) is preserved as measured. Gemini 3.8 Flash timed out before its preflight completed. The [Helium baseline](../evals/results/helium-baseline.json) then attempted all 40 and recorded two passes and 36 rate-limit failures. Native streaming, request pacing and bounded provider retries were enabled for the Flash-Lite run.
+
+Intent 5 requests high-value confirmation above ₹2,000 while its profile caps spending at ₹400. The budget guardrail refused the high-value cart. The official catalogue has no chicken biryani for Delhi or Pune, so intents 15 and 29 cannot submit that exact dish. The agent asks for consent before switching dishes. Intents 2 and 23 passed the [first targeted recheck](../evals/results/rechecks-first.md). Intent 34 passed the [dessert recheck](../evals/results/official-rechecks.md) after the evaluator recognized the supported Hinglish no-match outcome. These results are separate from the measured 40-intent score.
 
 To reproduce testing, point `DATABASE_URL` at a separate seeded database, set `TEST_DATABASE=1`, and run `npm test`. Run `npm run test:browser` with a running build and Chrome installed. Run `npm run eval` once a real provider is configured. It writes `evals/results/official.json` and `evals/results/official.md`.
 
