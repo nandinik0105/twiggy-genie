@@ -1,0 +1,28 @@
+import "dotenv/config";
+import { z } from "zod";
+import { Prisma, PrismaClient } from "@prisma/client";
+
+const int = (value: number, min: number, max: number) => z.coerce.number().int().min(min).max(max).default(value);
+export const config = z.object({
+  PORT: int(3000, 1, 65535),
+  APP_BASE_URL: z.url().default("http://localhost:5173"),
+  LLM_PROVIDER: z.enum(["gemini", "groq", "openrouter"]).default("gemini"),
+  LLM_API_KEY: z.string().optional(),
+  LLM_MODEL: z.string().optional(),
+  CONFIRMATION_TTL_SECONDS: int(300, 5, 1800),
+  ORDER_SIMULATION_SPEED: z.coerce.number().min(1).max(3600).default(1),
+  DELIVERY_FEE_PAISE: int(0, 0, 100000),
+  TRAVEL_SPEED_KMH: z.coerce.number().min(5).max(80).default(22),
+  TRUST_PROXY_HOPS: int(0, 0, 5),
+  DATASET_DIR: z.string().default("data/twiggy_genie_v1")
+}).parse(process.env);
+export const db = new PrismaClient();
+export async function transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await db.$transaction(run, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") || attempt >= 3) throw error;
+    }
+  }
+}

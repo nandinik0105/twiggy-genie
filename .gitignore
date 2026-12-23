@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+data/*
+!data/README.md
+playwright-report/
+test-results/
+*.log
+.local/
