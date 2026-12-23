@@ -19,16 +19,17 @@ export function normalizeAllergen(value: string) {
   const key = value.trim().toLowerCase().replace(/[ -]+/g, "_");
   return Object.hasOwn(aliases, key) ? aliases[key] : undefined;
 }
-export const allergens = z.array(z.string().max(40)).max(24).transform((values, ctx) => {
+export const allergenList = z.array(z.string().max(40)).max(24).refine(
+  values => values.every(value => normalizeAllergen(value) !== undefined), "Unrecognized allergen"
+);
+export const allergens = allergenList.transform(values => {
   const normalized = new Set<string>();
   for (const value of values) {
     const key = normalizeAllergen(value);
-    if (!key) {
-      ctx.addIssue({ code: "custom", message: "Unrecognized allergen" });
-    } else if (key === "nuts") {
+    if (key === "nuts") {
       normalized.add("peanut");
       normalized.add("tree_nut");
-    } else {
+    } else if (key) {
       normalized.add(key);
     }
   }
@@ -48,7 +49,7 @@ export const profileInput = z.object({
 export const constraints = z.object({
   max_budget: rupees.optional().describe("Stricter order total in INR, including fees"),
   max_eta: z.number().int().min(1).max(180).optional().describe("Maximum total delivery minutes"),
-  exclude_allergens: allergens.optional(),
+  exclude_allergens: allergenList.optional(),
   diet: diet.optional(),
   jain_friendly: z.boolean().optional()
 });

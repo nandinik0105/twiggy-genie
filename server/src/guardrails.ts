@@ -1,5 +1,5 @@
 import type { Dish, Profile, Restaurant } from "@prisma/client";
-import { paise, type Constraints } from "../../shared/policy.js";
+import { allergens, paise, type Constraints } from "../../shared/policy.js";
 import { config } from "./config.js";
 import { AppError } from "./errors.js";
 
@@ -36,7 +36,7 @@ export function dietAllows(diet: Profile["diet"], dish: Pick<Dish, "diet" | "jai
   }
 }
 export function dishChecks(profile: Profile, dish: Dish, limits: Constraints) {
-  const excluded = new Set([...profile.allergens, ...limits.exclude_allergens ?? []]);
+  const excluded = new Set([...profile.allergens, ...allergens.parse(limits.exclude_allergens ?? [])]);
   const unknown = excluded.size > 0 && !dish.allergensKnown;
   const conflict = dish.allergens.find(allergen => excluded.has(allergen)) ??
     (dish.diet === "egg" && excluded.has("egg") ? "egg" : undefined);
@@ -52,7 +52,7 @@ export function combineLimits(current: Constraints, next: Constraints): Constrai
   const stricter = (a?: number, b?: number) => a === undefined ? b : b === undefined ? a : Math.min(a, b);
   const diets = ["jain", "veg", "eggetarian", "nonveg"] as const;
   const diet = diets.find(value => current.diet === value || next.diet === value);
-  const excludes = [...new Set([...current.exclude_allergens ?? [], ...next.exclude_allergens ?? []])].sort();
+  const excludes = [...new Set([...allergens.parse(current.exclude_allergens ?? []), ...allergens.parse(next.exclude_allergens ?? [])])].sort();
   return Object.fromEntries(Object.entries({
     max_budget: stricter(current.max_budget, next.max_budget), max_eta: stricter(current.max_eta, next.max_eta),
     exclude_allergens: excludes.length ? excludes : undefined, diet, jain_friendly: current.jain_friendly || next.jain_friendly || undefined

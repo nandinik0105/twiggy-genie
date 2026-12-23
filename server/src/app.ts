@@ -1,0 +1,234 @@
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import express, { type ErrorRequestHandler, type Request, type Response } from "express";
+import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
+import { z } from "zod";
+import { filters } from "../../shared/policy.js";
+import { authenticate, cities, editProfile, evaluationToken, issueSession, login, logout, register } from "./auth.js";
+import { chatInput, chatTurn, getChat } from "./agent.js";
+import {
+  cancelInput, cancelOrder, confirmationInput, discover, editCart, editInput, listOrders,
+  orderPreferences, placeOrder, previewOrder, readCart, readOrder
+} from "./commerce.js";
+import { config, db } from "./config.js";
+import { AppError, failure } from "./errors.js";
+import { modelConfigured } from "./llm.js";
+import { handleMcp, tools } from "./mcp.js";
+
+function limiter(limit: number, windowMs = 15 * 60000) {
+  return rateLimit({ limit, windowMs, standardHeaders: "draft-8", legacyHeaders: false,
+    message: { code: "RATE_LIMITED", message: "Too many requests. Try again shortly." } });
+}
+function query(input: Request["query"]) {
+  const data: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (typeof value !== "string") throw new AppError("INVALID_QUERY", "Each filter must have one value.");
+    if (["max_eta", "max_budget", "max_price", "min_rating", "spice_level", "limit", "offset"].includes(key)) data[key] = Number(value);
+    else if (key === "jain_friendly" || key === "open_now") {
+      if (value !== "true" && value !== "false") throw new AppError("INVALID_QUERY", "Boolean filters must be true or false.");
+      data[key] = value === "true";
+    } else if (key === "exclude_allergens") data[key] = value.split(",");
+    else data[key] = value;
+  }
+  return filters.parse(data);
+}
+function sse(res: Response) {
+  res.set({
+    "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform",
+    "X-Accel-Buffering": "no"
+  });
+  res.flushHeaders();
+  return (event: { type: string; [key: string]: unknown }) => {
+    if (!res.destroyed && !res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+}
+function requireJson(req: Request) {
+  if (!req.is("application/json")) throw new AppError("JSON_REQUIRED", "Use application/json.", 415);
+}
+function signed(handler: (req: Request, res: Response, user: Awaited<ReturnType<typeof authenticate>>) => Promise<unknown>) {
+  return async (req: Request, res: Response) => handler(req, res, await authenticate(req));
+}
+export function createApp() {
+  const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", config.TRUST_PROXY_HOPS);
+  const allowedOrigin = new URL(config.APP_BASE_URL).origin;
+  const requireHttps = allowedOrigin.startsWith("https:");
+  if (process.env.NODE_ENV === "production" && !requireHttps) throw new Error("Production APP_BASE_URL must use HTTPS.");
+  app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: requireHttps ? [] : null } },
+    strictTransportSecurity: requireHttps ? undefined : false }));
+  app.use((req, res, next) => {
+    const requestId = randomUUID();
+    const start = performance.now();
+    res.set("X-Request-Id", requestId);
+    if (req.path.startsWith("/api/") || req.path === "/mcp") res.set("Cache-Control", "no-store");
+    res.on("finish", () => {
+      if (process.env.NODE_ENV !== "test") console.info(JSON.stringify({ event: "http.request", requestId,
+        method: req.method, status: res.statusCode, durationMs: Math.round(performance.now() - start) }));
+    });
+    const origin = req.get("origin");
+    if (origin && origin !== allowedOrigin && (req.path === "/mcp" || !["GET", "HEAD", "OPTIONS"].includes(req.method))) {
+      res.status(403).json({ code: "ORIGIN_DENIED", message: "Request origin is not allowed." });
+      return;
+    }
+    next();
+  });
+  app.use(express.json({ limit: "64kb" }));
+  app.get("/health", async (_req, res) => {
+    try {
+      await db.$queryRaw`SELECT 1`;
+      res.json({ status: "ok", database: "reachable" });
+    } catch {
+      res.status(503).json({ status: "unavailable", database: "unreachable" });
+    }
+  });
+  app.get("/api/cities", async (_req, res) => res.json({ cities: await cities() }));
+  app.get("/api/integration", (_req, res) => res.json({
+    endpoint: new URL("/mcp", config.APP_BASE_URL).href, tools: tools.map(({ name, description }) => ({ name, description })),
+    model_configured: modelConfigured()
+  }));
+  app.get("/api/evaluations", async (_req, res) => {
+    try {
+      res.json(JSON.parse(await readFile(resolve("evals/results/official.json"), "utf8")));
+    } catch {
+      res.json({ status: "unavailable", message: "A live official evaluation report is not available." });
+    }
+  });
+  const authLimiter = limiter(30);
+  app.post("/api/auth/register", authLimiter, async (req, res) => { requireJson(req); res.status(201).json(await register(req.body, res)); });
+  app.post("/api/auth/login", authLimiter, async (req, res) => { requireJson(req); res.json(await login(req.body, res)); });
+  app.post("/api/auth/logout", async (req, res) => { requireJson(req); await logout(req, res); res.status(204).end(); });
+  app.post("/api/eval/token", limiter(120), async (req, res) => { requireJson(req); res.json(await evaluationToken(req.body)); });
+  app.all("/mcp", limiter(1500), handleMcp);
+
+  app.get("/api/profile", signed(async (_req, res, user) => res.json(user)));
+  app.patch("/api/profile", signed(async (req, res, user) => { requireJson(req); res.json(await editProfile(user.id, req.body)); }));
+  app.get("/api/memory", signed(async (_req, res, user) => res.json(await orderPreferences(user.id))));
+  app.delete("/api/memory", signed(async (_req, res, user) => {
+    await db.profile.updateMany({ where: { userId: user.id }, data: { memorySince: new Date() } });
+    res.status(204).end();
+  }));
+  app.post("/api/integration/token", authLimiter, signed(async (req, res, user) => {
+    requireJson(req);
+    res.json({ token: await issueSession(user.id, "connector", 3600), expires_in: 3600 });
+  }));
+  app.delete("/api/integration/tokens", signed(async (_req, res, user) => {
+    await db.session.deleteMany({ where: { userId: user.id, kind: "connector" } });
+    res.status(204).end();
+  }));
+  app.get("/api/restaurants", signed(async (req, res, user) => res.json({ restaurants: await discover(user.id, query(req.query)) })));
+  app.get("/api/restaurants/:id/menu", signed(async (req, res, user) => {
+    const [restaurant] = await discover(user.id, query(req.query), String(req.params.id));
+    if (!restaurant) throw new AppError("NO_MATCH", "Restaurant does not match the filters.", 404);
+    res.json({ restaurant });
+  }));
+  app.get("/api/dishes", signed(async (req, res, user) => {
+    const search = query(req.query);
+    const rows = await discover(user.id, { ...search, offset: 0, limit: 30 }, undefined, 25);
+    res.json({ dishes: rows.flatMap(restaurant => restaurant.matching_dishes.map(dish => ({
+      ...dish, restaurant_id: restaurant.restaurant_id, restaurant: restaurant.name
+    }))).slice(search.offset, search.offset + search.limit) });
+  }));
+  app.get("/api/cart", signed(async (_req, res, user) => res.json(await readCart(user.id))));
+  app.patch("/api/cart", signed(async (req, res, user) => { requireJson(req); res.json(await editCart(user.id, editInput.parse(req.body))); }));
+  app.post("/api/cart/preview", signed(async (req, res, user) => { requireJson(req); res.json(await previewOrder(user.id)); }));
+  app.post("/api/orders", signed(async (req, res, user) => {
+    requireJson(req);
+    const result = await placeOrder(user.id, confirmationInput.parse(req.body).confirmation_id);
+    res.status("order_id" in result ? 201 : 200).json(result);
+  }));
+  app.get("/api/orders", signed(async (req, res, user) => {
+    const offset = z.coerce.number().int().min(0).max(3000).default(0).parse(req.query.offset);
+    res.json({ orders: await listOrders(user.id, offset) });
+  }));
+  app.get("/api/orders/:id", signed(async (req, res, user) => res.json(await readOrder(user.id, String(req.params.id)))));
+  app.post("/api/orders/:id/cancel", signed(async (req, res, user) => {
+    requireJson(req);
+    const input = cancelInput.parse({ ...req.body, order_id: req.params.id });
+    res.json(await cancelOrder(user.id, input.order_id, input.reason));
+  }));
+  app.get("/api/tracking", limiter(120), signed(async (req, res, user) => {
+    const orderId = z.string().max(100).optional().parse(req.query.order_id);
+    const read = async () => orderId ? [await readOrder(user.id, orderId)] : await listOrders(user.id);
+    const orders = await read();
+    const send = sse(res);
+    let previous = JSON.stringify(orders);
+    let active = false;
+    send({ type: "orders", orders });
+    const timer = setInterval(async () => {
+      if (active || res.destroyed) return;
+      active = true;
+      try {
+        await authenticate(req);
+        const next = await read();
+        const data = JSON.stringify(next);
+        if (data !== previous) { previous = data; send({ type: "orders", orders: next }); }
+        else res.write(": heartbeat\n\n");
+      } catch (error) {
+        send({ type: "error", code: failure(error).code });
+        res.end();
+      } finally { active = false; }
+    }, 3000);
+    const rollover = setTimeout(() => res.end(), 60000);
+    res.once("close", () => { clearInterval(timer); clearTimeout(rollover); });
+  }));
+  app.get("/api/chats", signed(async (_req, res, user) => res.json({ chats: await db.chat.findMany({
+    where: { userId: user.id }, select: { id: true, title: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 30
+  }) })));
+  app.post("/api/chats", limiter(120), signed(async (req, res, user) => {
+    requireJson(req);
+    res.status(201).json(await db.chat.create({ data: { userId: user.id }, select: { id: true, title: true } }));
+  }));
+  app.get("/api/chats/:id", signed(async (req, res, user) => res.json(await getChat(user.id, String(req.params.id)))));
+  app.post("/api/chats/:id/stream", limiter(150), signed(async (req, res, user) => {
+    requireJson(req);
+    const input = chatInput.parse(req.body);
+    const chatId = String(req.params.id);
+    if (!await db.chat.findFirst({ where: { id: chatId, userId: user.id }, select: { id: true } })) {
+      throw new AppError("NOT_FOUND", "Conversation was not found.", 404);
+    }
+    const port = req.socket.localPort;
+    if (!port) throw new AppError("INTERNAL_ERROR", "Local MCP transport is unavailable.", 500);
+    const send = sse(res);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const timer = setInterval(() => { if (!res.destroyed) res.write(": heartbeat\n\n"); }, 10000);
+    try {
+      await chatTurn(user.id, chatId, input, port, send, controller.signal);
+    } catch (error) {
+      const detail = failure(error);
+      send({ type: "error", code: detail.code, message: detail.message });
+    } finally {
+      clearInterval(timer);
+      res.end();
+    }
+  }));
+  app.use(["/api", "/mcp"], (_req, res) => res.status(404).json({ code: "NOT_FOUND", message: "Endpoint not found." }));
+  const dist = resolve("dist");
+  if (existsSync(resolve(dist, "index.html"))) {
+    app.use(express.static(dist, { index: false }));
+    app.get("/{*path}", (req, res, next) => {
+      if (req.accepts("html")) res.sendFile(resolve(dist, "index.html"));
+      else next();
+    });
+  }
+  const errors: ErrorRequestHandler = (error, _req, res, next) => {
+    if (res.headersSent) { next(error); return; }
+    if (error instanceof SyntaxError && "body" in error) {
+      res.status(400).json({ code: "INVALID_JSON", message: "Request body must be valid JSON." });
+      return;
+    }
+    if (error?.type === "entity.too.large") {
+      res.status(413).json({ code: "REQUEST_TOO_LARGE", message: "Request body exceeds 64 KB." });
+      return;
+    }
+    const { status, ...detail } = failure(error);
+    if (status === 500) console.error(JSON.stringify({ event: "http.failed", code: detail.code, requestId: res.get("X-Request-Id") }));
+    res.status(status).json(detail);
+  };
+  app.use(errors);
+  return app;
+}

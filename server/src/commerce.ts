@@ -184,11 +184,16 @@ function ensureReady(cart: CartView) {
   enforce(cart.safety_checks);
   return cart.estimated_delivery_minutes;
 }
-export async function previewOrder(userId: string) {
+export async function previewOrder(userId: string, stricter: Constraints = {}) {
   return transaction(async tx => {
     const profile = await profileFor(tx, userId);
-    const cart = view(profile, await cartFor(tx, userId));
+    const row = await cartFor(tx, userId);
+    const previous = constraints.parse(row.constraints);
+    const limits = combineLimits(previous, stricter);
+    const changed = JSON.stringify(combineLimits({}, previous)) !== JSON.stringify(limits);
+    const cart = view(profile, { ...row, revision: row.revision + Number(changed) }, limits);
     const delivery = ensureReady(cart);
+    if (changed) await tx.cart.update({ where: { id: row.id }, data: { constraints: limits, revision: { increment: 1 } } });
     return { ...await createConfirmation(tx, profile, cart, 1), cart, total: cart.total,
       estimated_delivery_minutes: delivery, requires_additional_confirmation: cart.total_paise > 200000 };
   });
@@ -244,8 +249,8 @@ const stages = [["ACCEPTED", 0.06], ["PREPARING", 0.18], ["OUT_FOR_DELIVERY", 0.
 async function advance(tx: Prisma.TransactionClient, order: OrderRow, now = new Date()) {
   if (order.status === "DELIVERED" || order.status === "CANCELLED") return order;
   const elapsed = now.getTime() - order.placedAt.getTime();
-  const due = stages.map(([status, fraction]) => ({
-    status, delay: Math.max(1000, Math.ceil(order.etaMinutes * 60000 * fraction / order.simulationSpeed))
+  const due = stages.map(([status, fraction], index) => ({
+    status, delay: Math.max((index + 1) * 1000, Math.ceil(order.etaMinutes * 60000 * fraction / order.simulationSpeed))
   })).filter(({ status, delay }) => elapsed >= delay && !order.events.some(event => event.status === status));
   const latest = due.at(-1);
   if (!latest) return order;

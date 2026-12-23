@@ -5,7 +5,8 @@ import { Prisma, PrismaClient } from "@prisma/client";
 const int = (value: number, min: number, max: number) => z.coerce.number().int().min(min).max(max).default(value);
 export const config = z.object({
   PORT: int(3000, 1, 65535),
-  APP_BASE_URL: z.url().default("http://localhost:5173"),
+  APP_BASE_URL: z.url().default("http://localhost:3000"),
+  HOST: z.enum(["127.0.0.1", "0.0.0.0"]).default(process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"),
   LLM_PROVIDER: z.enum(["gemini", "groq", "openrouter"]).default("gemini"),
   LLM_API_KEY: z.string().optional(),
   LLM_MODEL: z.string().optional(),

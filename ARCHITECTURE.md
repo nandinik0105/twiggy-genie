@@ -1,0 +1,68 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  Browser[React and Vite browser] -->|REST and SSE| Express[Express service]
+  Assistant[External MCP assistant] -->|Bearer Streamable HTTP| MCP[MCP SDK endpoint]
+  Express --> Genie[Genie chat]
+  Genie -->|OpenAI compatible streaming| Model[Configured model]
+  Genie -->|Authenticated loopback MCP client| MCP
+  MCP --> Commerce[Commerce services]
+  Express --> Commerce
+  Commerce --> Guardrails[Deterministic guardrails]
+  Express --> Prisma[Prisma]
+  Commerce --> Prisma
+  Prisma --> Database[(PostgreSQL)]
+  Simulator[Durable delivery simulator] --> Commerce
+```
+
+One process serves static assets, account and commerce REST routes, SSE streams and a stateless MCP transport. Each request resolves the identity from an expiring server-side session. Browser accounts use an HTTP-only same-site cookie. MCP requires an explicit bearer credential. The service validates the configured browser origin on writes and on MCP connections that supply an Origin header. Credential issuance is rate limited. HTTPS cookies are marked Secure.
+
+## Data and boundaries
+
+The importer uses the official IDs, validates opening hours and relational references, and preserves catalogued data. Dishes inherit the restaurant's cuisine. Empty allergen arrays are structured declarations. Missing or unrecognized arrays are marked unknown. A declared allergy rejects unknown metadata. Original descriptions remain in the database and are excluded from tool results. Other catalogue strings are untrusted data passed as structured fields and rendered as text.
+
+Users own one profile and cart, plus separate sessions, confirmations, orders, chat sessions and sanitized tool telemetry. A profile change increments its revision and invalidates the active cart revision. Cart writes rebuild quantities and validate the result inside a serializable transaction. Removing items is allowed so a user can repair a cart after their settings change. The cart stays with one restaurant. Every budget check uses integer paise including the configured delivery fee.
+
+Restaurant availability requires the dataset flag and the local Asia/Kolkata opening interval, including midnight wraparound. ETA is the maximum preparation time of the dishes plus estimated Haversine travel at the configured speed. When coordinates are unavailable, the travel term is 15 minutes. For addresses without explicit coordinates, the application uses the city average derived from official restaurant points.
+
+## Order sequence
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Web as Genie or checkout UI
+  participant MCP as MCP endpoint
+  participant Store as Commerce and PostgreSQL
+  User->>Web: Request an order
+  Web->>MCP: Search, add and preview
+  MCP->>Store: Validate cart and mint short-lived ID
+  Store-->>Web: Cart, total, ETA and confirmation
+  Web-->>User: Show the preview
+  User->>Web: Approve the current preview
+  Web->>MCP: place_order with confirmation ID
+  MCP->>Store: Revalidate snapshot and consume the ID
+  alt Total is above ₹2,000 and first approval
+    Store-->>Web: HIGH_VALUE_CONFIRMATION_REQUIRED
+    Web-->>User: Show the total and ask again
+    User->>Web: Approve a second time
+    Web->>MCP: place_order with the new ID
+    MCP->>Store: Revalidate and place atomically
+  end
+  Store-->>Web: Persisted order ID and status
+  Store-->>User: Simulated timeline via authenticated SSE
+```
+
+The confirmation record stores the credential hash, bound identity, cart and profile versions, canonical item and price snapshot hash, quoted total, expiry, stage and consumption timestamp. Checkout revalidates the live catalog, writes immutable item snapshots and the first lifecycle event, consumes the confirmation and empties the cart in one serializable transaction. The unique order-to-confirmation relation backs up transaction isolation. The first high-value approval consumes its credential and returns a stage-two credential without writing an order. Repeated attempts cannot create a duplicate.
+
+Genie uses an official SDK client on the local HTTP endpoint. Its short-lived delegated bearer credential is removed after each turn. The model never receives `place_order` or checkout credentials. The application stores the pending stage in the owned conversation and submits the tool call after a distinct explicit approval. Secrets are omitted from chat SSE and message data returned to the browser. External assistants hold their own approvals and credentials and must make consent checks in their interface.
+
+The chat system sends profile restrictions, structured active limits, recent conversation and optional order-derived preferences. Only the configured provider produces model output. Genie streams text and sanitized tool events. Turn, tool and iteration limits bound execution. Backend results are authoritative for placement and delivery status. The model can still make incorrect recommendations or describe results poorly, which is a focus of the live evaluation.
+
+## Tracking and evaluation
+
+The simulator calculates due states from the persisted placement time, ETA and saved acceleration factor. It catches up after restart or on a fresh read and writes one event per reached status. Tracking polls owned records internally and emits changed status through SSE. Cancellation is restricted to the first two states. Chat and the workspace surface the active delivery status.
+
+Evaluations create separate accounts and use the same web chat stream, internal MCP endpoint and commerce database as real sessions. The runner checks observed state and official expected fields and records errors. Time-dependent catalogue availability and the supplied conflict in intent 5 are recorded constraints on interpretation. No provider cost estimate is shown without verified pricing for the selected model.
+
+Production runs the same process behind HTTPS and a proxy with SSE buffering disabled. PostgreSQL persists users, carts, approvals and lifecycle events. In-memory request limits apply per replica. Multi-replica production would benefit from shared rate limits and a managed account-retention job.
