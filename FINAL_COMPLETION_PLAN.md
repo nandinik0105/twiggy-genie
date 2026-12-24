@@ -29,3 +29,10 @@ The public baseline is `978ef8f` on `main`. The workspace also contained three l
 4. Prepare production and CI, check credentials and dependencies, then update the demo and verification instructions.
 
 Hosting inventory found no Vercel project and one unrelated inactive Supabase project. Leave that database untouched. Render and a fresh managed PostgreSQL project are the deployment path if no existing suitable host is available.
+
+## Completion status
+
+- The release includes revision-bound conversational and UI approval, expiry and rejection handling, strict current-request constraints, owned order lookup, cart synchronization, and a reproducible evaluation and CI workflow.
+- The clean-commit official run attempted all 40 intents. It scored 33/40 with zero detected constraint violations. The later four-intent allergy recheck passed separately. The historic 34/40 report is preserved. [Official run](evals/results/official-2026-12-24T06-52-48-517Z-b308b10f.md) · [allergy recheck](evals/results/recheck-2026-12-24T07-03-44-838Z-13b6b4ae.md).
+- Local verification covered live Gemini plain and high-value approval, owned tracking and cancellation, preference memory, and the mandatory MCP tool contracts. [Developer report](docs/DEVELOPER_REPORT.md).
+- Deployment and public verification require the owner's hosting login and protected database and Gemini environment entries. The public MCP connection, hosted HTTPS browser flows, microphone behavior and availability through January 31, 2027 remain open. [Deployment runbook](docs/DEPLOYMENT.md).

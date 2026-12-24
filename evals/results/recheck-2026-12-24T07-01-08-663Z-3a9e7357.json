@@ -1,0 +1,70 @@
+{
+  "run_id": "recheck-2026-12-24T07-01-08-663Z-3a9e7357",
+  "environment": "http://127.0.0.1:3004",
+  "working_tree_clean": false,
+  "status": "completed",
+  "official_intents": 40,
+  "tested": 2,
+  "passed": 1,
+  "failed": 1,
+  "success_rate": 0.5,
+  "constraint_violations": 0,
+  "constraint_violation_rate": 0,
+  "average_tool_calls": 2.5,
+  "average_latency_ms": 14354,
+  "p50_latency_ms": 13328,
+  "p95_latency_ms": 15380,
+  "prompt_tokens": 26550,
+  "completion_tokens": 452,
+  "tasks_with_token_usage": 2,
+  "token_usage_complete": true,
+  "estimated_cost_usd": 0.009095,
+  "observed_token_list_price_usd": 0.009095,
+  "pricing_basis": "Standard paid uncached text list price including thinking tokens. Actual billing tier and cache discounts are not inferred.",
+  "pricing_source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite",
+  "model": "gemini-3.5-flash-lite",
+  "provider": "gemini",
+  "gemini_request_interval_ms": 4250,
+  "at": "2026-12-24T07:01:08.663Z",
+  "commit": "0b2a0b2a9815e76ac8ebbeb02589a950aa92ba10",
+  "verified_catalogue_limits": [
+    15,
+    29
+  ],
+  "selected_intents": [
+    17,
+    31
+  ],
+  "tasks": [
+    {
+      "id": 17,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 13328,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 8388,
+        "completion_tokens": 130
+      }
+    },
+    {
+      "id": 31,
+      "passed": false,
+      "category": "Agent decision failure",
+      "reasons": [
+        "Expected a constraint refusal or an alternative named in verified catalogue results."
+      ],
+      "violations": [],
+      "latency_ms": 15380,
+      "tool_calls": 3,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 18162,
+        "completion_tokens": 322
+      }
+    }
+  ]
+}

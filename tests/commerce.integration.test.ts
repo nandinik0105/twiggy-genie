@@ -6,13 +6,12 @@ import { createApp } from "../server/src/app.js";
 import { config, db } from "../server/src/config.js";
 import { digest } from "../server/src/auth.js";
 import { connectMcp, invoke } from "../server/src/mcp.js";
-import { cartSchema, orderSchema, previewSchema, stageSchema } from "../server/src/commerce.js";
+import { cartSchema, mealPeriod, orderSchema, previewSchema, stageSchema } from "../server/src/commerce.js";
 
 const enabled = process.env.TEST_DATABASE === "1";
 if (enabled) {
   const target = new URL(process.env.DATABASE_URL ?? "postgresql://invalid");
-  const localQaCluster = target.hostname === "127.0.0.1" && target.port === "55440" && target.pathname === "/postgres";
-  if (!localQaCluster && !/\/(?:[a-z0-9_]+_)?(?:test|ci|qa)$/i.test(target.pathname)) {
+  if (!/\/(?:[a-z0-9_]+_)?(?:test|ci|qa)$/i.test(target.pathname)) {
     throw new Error("Database integration tests require an isolated test, ci or qa database.");
   }
 }
@@ -94,6 +93,27 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     await request(server).post("/mcp").set(auth(token)).set("Origin", "https://other.example").send({}).expect(403);
     await db.session.update({ where: { hash: digest(token) }, data: { expiresAt: new Date(openTime.getTime() - 1) } });
     await request(server).post("/mcp").set(auth(token)).send({}).expect(401);
+  });
+  it("remembers only delivered orders and respects disable, isolation and reset", async () => {
+    const { token, userId } = await evaluation();
+    const other = await evaluation();
+    const memory = (bearer: string) => request(server).get("/api/memory").set(auth(bearer)).expect(200);
+    const quote = await prepare(token);
+    const order = orderSchema.parse((await post("/api/orders", token, { confirmation_id: quote.confirmation_id }).expect(201)).body);
+    expect((await memory(token)).body.dishes).toEqual([]);
+
+    vi.setSystemTime(new Date(openTime.getTime() + (order.estimated_delivery_minutes + 1) * 60_000));
+    const tracked = await request(server).get(`/api/orders/${order.order_id}`).set(auth(token)).expect(200);
+    expect(tracked.body.status).toBe("DELIVERED");
+    expect((await memory(token)).body).toMatchObject({ dishes: ["D0001"], meal_period: "snack" });
+    expect((await memory(other.token)).body.dishes).toEqual([]);
+    expect(mealPeriod(new Date("2026-12-23T05:30:00Z"))).toBe("lunch");
+
+    await db.profile.update({ where: { userId }, data: { memoryEnabled: false } });
+    expect((await memory(token)).body).toMatchObject({ enabled: false, dishes: [] });
+    await db.profile.update({ where: { userId }, data: { memoryEnabled: true } });
+    await request(server).delete("/api/memory").set(auth(token)).expect(204);
+    expect((await memory(token)).body).toMatchObject({ enabled: true, dishes: [] });
   });
   it("negotiates real Streamable HTTP and calls all mandatory tools", async () => {
     const account = await evaluation({ allergens: ["peanuts"] });

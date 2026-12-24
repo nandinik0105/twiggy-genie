@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("onboarding, checkout, tracking, cancellation and memory controls", async ({ page }) => {
+test("onboarding, checkout, tracking, memory and account switching", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Dinner, decided." })).toBeVisible();
   await page.getByRole("link", { name: "Try Genie" }).click();
@@ -33,11 +33,11 @@ test("onboarding, checkout, tracking, cancellation and memory controls", async (
   await page.getByRole("button", { name: "Preview order" }).click();
   await page.getByRole("button", { name: /Confirm order/ }).click();
   await expect(page.getByRole("heading", { name: /Placed|Accepted|Preparing|Out for delivery|Delivered/ })).toBeVisible();
+  const previousOrderPath = new URL(page.url()).pathname;
   await expect(page.getByRole("heading", { name: "Delivery timeline" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel simulated order" }).click();
   await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toBeVisible();
   await expect(other.getByText("Your cart is empty")).toBeVisible({ timeout: 12_000 });
-  await other.close();
   await page.goto("/profile");
   const useMemory = page.getByRole("checkbox", { name: "Use completed orders for recommendations" });
   await useMemory.uncheck();
@@ -47,4 +47,22 @@ test("onboarding, checkout, tracking, cancellation and memory controls", async (
   await expect(useMemory).not.toBeChecked();
   await page.getByRole("button", { name: "Clear memory" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Preference memory cleared." })).toBeVisible();
+
+  if (await page.getByRole("button", { name: "Open navigation" }).isVisible()) {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  }
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(other.getByLabel("Email")).toBeVisible({ timeout: 12_000 });
+  await page.goto("/signup");
+  await page.getByLabel("Name", { exact: true }).fill("Second Account");
+  await page.getByLabel("Email").fill(`browser-second-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel("Password").fill("another browser test password");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByLabel("Delivery city").selectOption("Mumbai");
+  await page.getByLabel("Delivery address").fill("Second test account address");
+  await page.getByRole("button", { name: "Continue to Genie" }).click();
+  await expect(page.getByRole("heading", { name: "What sounds good, Second?" })).toBeVisible();
+  await other.goto(previousOrderPath);
+  await expect(other.getByText("Order was not found.", { exact: true })).toBeVisible();
+  await other.close();
 });

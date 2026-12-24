@@ -119,7 +119,9 @@ Start an instance with a real model before running `npm run eval`. The runner su
 
 To reproduce a targeted recheck, run `npm run eval -- --intents=2` or supply a comma-separated list. Every run writes its own timestamped JSON and Markdown reports in `evals/results/`.
 
-The [December 24 live official run](evals/results/official-2026-12-24T06-31-40-515Z-3bb49093.md) recorded **33/40 (82.5%)** with zero detected constraint violations on Gemini 3.5 Flash-Lite. P95 latency was 34.58 seconds. The observed standard token list-price estimate was $0.197811 with incomplete usage. The complete isolated automated suite passed 47 tests with zero skips. Desktop and mobile Chrome both passed onboarding, checkout, tracking, cancellation, and memory controls.
+The [clean-commit live official run](evals/results/official-2026-12-24T06-52-48-517Z-b308b10f.md) recorded **33/40 (82.5%)** with zero detected constraint violations on Gemini 3.5 Flash-Lite. P95 latency was 21.67 seconds. The observed standard token list-price estimate was $0.182013 with incomplete usage. Desktop and mobile Chrome both passed onboarding, checkout, tracking, cancellation, memory controls and account switching.
+
+The complete isolated automated suite passed 57 tests with zero skips. The later allergy-refusal recheck passed all four selected intents. [Allergy recheck](evals/results/recheck-2026-12-24T07-03-44-838Z-13b6b4ae.md) · [Developer report](docs/DEVELOPER_REPORT.md).
 
 ## Deployment
 

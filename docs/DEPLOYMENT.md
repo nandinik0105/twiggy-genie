@@ -15,6 +15,16 @@ curl -X POST "$APP_BASE_URL/api/eval/token" \
 
 The response has one `token` field. Every successful request creates a fresh isolated evaluation user. Use the public demo only after verifying the browser flow, consent stages, and signed MCP requests.
 
+## Deployment verification
+
+1. Confirm `/ready` reports 120 restaurants, 3,000 dishes, a reachable database, and the configured Gemini model. Check that the site's session cookie is secure and HTTP-only on the assigned HTTPS origin.
+2. Create two evaluation users with the request above. Confirm that the response contains only `token` and that the second user cannot see or change the first user's cart or orders.
+3. Connect the official MCP Inspector using the first token. List `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. Walk the tools in that order with an open vegetarian restaurant and a dish verified against the user's allergy and budget. Obtain human consent at the preview step and cancel while the order remains eligible.
+4. On the website, verify registration, login, profile persistence and logout. Run a live Gemini ordering conversation, type an approval after reviewing its preview, and monitor the authenticated delivery stream. Verify a reconnect resumes from the current order status and that cart changes appear in a second tab.
+5. For a separate test account with sufficient budget, verify an order over ₹2,000 creates zero orders after the first approval and one after the second. Use the browser's microphone on the public site to verify editable transcripts and permission handling.
+
+Record the deployment URL, the exact MCP URL, and the verified commit in the developer report. Keep credentials and bearer tokens out of screenshots and reports.
+
 ## Competition availability
 
 Free Render web services can sleep and cold-start. Render's free PostgreSQL expires after 30 days, which is shorter than the competition window from December 24, 2026 to January 31, 2027. Use a separately managed database and verify the chosen hosting plan covers the required period. Account access and any paid plan require the owner's decision. [Render free-service limits](https://render.com/docs/free).
