@@ -13,6 +13,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "db:verify-catalogue": "tsx prisma/check-catalogue.ts",
     "test": "vitest run",
     "test:browser": "playwright test",
     "eval": "tsx evals/run.ts"

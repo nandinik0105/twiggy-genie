@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { config, db } from "../server/src/config.js";
 import { allergens, paise, rupees } from "../shared/policy.js";
@@ -22,9 +23,18 @@ async function records(name: string) {
   return z.array(z.unknown()).parse(JSON.parse(await readFile(join(config.DATASET_DIR, name + ".json"), "utf8")));
 }
 
+async function upsertBatches<T>(rows: T[], save: (row: T) => Promise<unknown>) {
+  const batchSize = 8;
+  for (let offset = 0; offset < rows.length; offset += batchSize) {
+    await Promise.all(rows.slice(offset, offset + batchSize).map(save));
+  }
+}
+
 async function seed() {
   const restaurantIds = new Set<string>();
   const dishIds = new Set<string>();
+  const restaurants: Prisma.RestaurantCreateInput[] = [];
+  const dishes: Prisma.DishUncheckedCreateInput[] = [];
   let invalid = 0;
   for (const [index, raw] of (await records("restaurants")).entries()) {
     const result = restaurantSchema.safeParse(raw);
@@ -35,9 +45,10 @@ async function seed() {
     }
     const { open_hours, is_open, price_band, ...base } = result.data;
     const data = { ...base, openHours: open_hours, isOpen: is_open, priceBand: price_band };
-    await db.restaurant.upsert({ where: { id: data.id }, update: data, create: data });
+    restaurants.push(data);
     restaurantIds.add(data.id);
   }
+  await upsertBatches(restaurants, data => db.restaurant.upsert({ where: { id: data.id }, update: data, create: data }));
   for (const [index, raw] of (await records("dishes")).entries()) {
     const result = dishSchema.safeParse(raw);
     if (!result.success || !restaurantIds.has(result.data.restaurant_id) || dishIds.has(result.data.id)) {
@@ -53,9 +64,10 @@ async function seed() {
       jainFriendly: row.jain_friendly, spiceLevel: row.spice_level, allergens: metadata.data ?? [],
       allergensKnown: metadata.success, pricePaise: paise(row.price), prepMinutes: row.prep_minutes, rating: row.rating
     };
-    await db.dish.upsert({ where: { id: data.id }, create: data, update: data });
+    dishes.push(data);
     dishIds.add(data.id);
   }
+  await upsertBatches(dishes, data => db.dish.upsert({ where: { id: data.id }, create: data, update: data }));
   console.log(JSON.stringify({ restaurants: restaurantIds.size, dishes: dishIds.size, invalid }));
   if (invalid || restaurantIds.size !== 120 || dishIds.size !== 3000) process.exitCode = 1;
 }

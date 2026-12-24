@@ -9,6 +9,8 @@
    powershell.exe -NoProfile -File .\scripts\neon-bootstrap.ps1
    ```
 
+   The bootstrap accepts the direct URL or the single quoted `psql` command produced by Neon. Use `-VerifyIdempotency` to repeat the import and compare the catalogue fingerprint. For an existing dedicated database, the migration only applies pending files and the seed upserts catalogue rows by their official IDs.
+
 3. Open [Vercel Dashboard](https://vercel.com/dashboard), sign in with GitHub if prompted, and select your personal Hobby scope. Open the Git-linked `twiggy-genie` project. If GitHub access is needed, grant the Vercel GitHub App access to `nandinik0105/twiggy-genie`, then import the repository at its root. The repository's `vercel.json` defines the build and routing.
 4. In **Settings → Environment Variables**, select **Production**. In Neon **Connect**, switch **Connection pooling** on and choose the dedicated database. Prefer an application role with access to the app's tables and sequences. Keep the direct migration connection local. Add the Vercel variables below. Mark the database URL and Gemini key **Sensitive**. Paste those values directly into Vercel.
 
