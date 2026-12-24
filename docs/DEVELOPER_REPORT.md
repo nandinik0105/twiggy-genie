@@ -46,7 +46,7 @@ The verification workspace used an isolated portable PostgreSQL server on loopba
 
 Use the integration page or `POST /api/eval/token` to obtain a bearer token. In MCP Inspector, choose Streamable HTTP and enter `http://localhost:3000/mcp` with `Authorization: Bearer TOKEN`. List tools and run `view_cart`.
 
-## Actual verification
+## Historical verification at `978ef8f`
 
 | Check | Recorded result |
 |---|---|
@@ -63,7 +63,32 @@ The [40-intent Flash-Lite report](../evals/results/official.md) is preserved as 
 
 Intent 5 requests high-value confirmation above ₹2,000 while its profile caps spending at ₹400. The budget guardrail refused the high-value cart. The official catalogue has no chicken biryani for Delhi or Pune, so intents 15 and 29 cannot submit that exact dish. The agent asks for consent before switching dishes. Intents 2 and 23 passed the [first targeted recheck](../evals/results/rechecks-first.md). Intent 34 passed the [dessert recheck](../evals/results/official-rechecks.md) after the evaluator recognized the supported Hinglish no-match outcome. These results are separate from the measured 40-intent score.
 
-To reproduce testing, point `DATABASE_URL` at a separate seeded database, set `TEST_DATABASE=1`, and run `npm test`. Run `npm run test:browser` with a running build and Chrome installed. Run `npm run eval` once a real provider is configured. It writes `evals/results/official.json` and `evals/results/official.md`.
+## Competition readiness verification
+
+The separate loopback test database was migrated and seeded with all 120 restaurants and 3,000 dishes. Type checking and the production build passed. All 47 automated tests passed with `TEST_DATABASE=1`, including 24 integration tests, with zero skips. Desktop and mobile Chrome both passed onboarding, catalogue browsing, checkout, tracking, cancellation, cross-tab cart updates and memory disable/reset checks. The clean production dependency audit reported zero vulnerabilities.
+
+The [December 24 official run](../evals/results/official-2026-12-24T06-31-40-515Z-3bb49093.md) attempted all 40 intents on Gemini 3.5 Flash-Lite. It recorded **33 passes, seven failures and zero detected constraint violations**. Mean latency was 15.64 seconds, P50 was 15.70 seconds, P95 was 34.58 seconds, and mean tool calls per intent were 2.475. The provider reported 597,654 input and 7,406 output tokens across 39 tasks. The observed standard list-price estimate was $0.197811. Complete usage and actual billed cost were unavailable. The report records its dirty working tree on baseline commit `978ef8f`.
+
+The [initial smoke](../evals/results/recheck-2026-12-24T06-30-01-417Z-937e8f64.md) passed 3 of 3. The [post-fix recheck](../evals/results/recheck-2026-12-24T06-45-36-154Z-ea6d37af.md) passed 3 of 4. Intent 31 remained a failed refusal-or-alternative check. Each targeted result is independent of both full official runs. A separate live Gemini ₹2,744 checkout created zero orders after the first approval and one after the second approval in Hinglish. Genie tracked and cancelled that order without a supplied ID. The official MCP TypeScript SDK listed ten tools including all eight mandatory tools. The unauthenticated MCP request returned HTTP 401.
+
+| Competition item | Readiness |
+|---|---|
+| M1 · Accounts and profiles | Verified locally, including exact evaluation token shape, fresh users and cross-user isolation. |
+| M2 · Commerce and lifecycle | Verified locally, including cart filtering, simulated checkout, tracking and cancellation. |
+| M3 · Remote authenticated MCP | Verified on loopback with the official SDK. Public HTTPS connection awaits deployment. |
+| M4 · Real multi-turn agent | Verified with live Gemini, contextual confirmation and backend order state. The official run records remaining failed intents. |
+| M5 · Backend guardrails | Verified through database regressions and the official run. The ₹400 cap for intent 5 remained effective. |
+| M6 · Official evaluation | All 40 attempted in a versioned report, with separate rechecks and usage limitations. |
+| G1 · Streaming and traces | Verified locally through Genie and its tool observations. |
+| G2 · Preference memory | Disable and reset controls passed on desktop and mobile. Existing repeat-order logic was retained. A dedicated delivered-order browser scenario remains. |
+| G3 · Live tracking | Locally verified, including authenticated SSE reconnection and restart recovery in integration tests. |
+| Hinglish | Live Gemini checkout and second approval verified. Broader Hinglish dialogue coverage remains. |
+| Voice | Editable transcripts and language selection are available. Microphone and synthesis on public HTTPS await verification. |
+| Time-of-day recommendations | Existing Kolkata-time meal context is available. Dedicated live coverage remains. |
+| Group ordering | Deferred behind public deployment and verification. |
+| Public deployment | Render Blueprint and a managed PostgreSQL runbook are ready. Hosting login and protected environment setup are required. |
+
+For reproduction, follow the [README setup](../README.md) and the [deployment runbook](DEPLOYMENT.md). Use a dedicated seeded database and `TEST_DATABASE=1` for `npm test`. Run `npm run test:browser` against a built application with Chrome available. Run `npm run eval` against the real configured instance. Each new report is written under a unique run identifier in `evals/results/`.
 
 ## Walkthrough
 
@@ -83,6 +108,6 @@ To reproduce testing, point `DATABASE_URL` at a separate seeded database, set `T
 - [Genie consent](../server/src/agent.ts) binds approval to the pending stage in the owned conversation and prevents model-controlled checkout.
 - [Application boundaries](../server/src/app.ts) cover exact browser origins, per-process limits, SSE ownership, and safe errors.
 
-The deployment plan in [README.md](../README.md) targets a long-running HTTPS Node service with managed PostgreSQL. No public host or repository was published. The current evidence covers an official SDK client on loopback. Other clients and a public origin still require verification.
+The [public GitHub repository](https://github.com/nandinik0105/twiggy-genie) contains the source. [Production deployment](DEPLOYMENT.md) requires a dedicated PostgreSQL database and a Render environment. The evidence covers an official SDK client on loopback. Public HTTPS and consumer client integrations require separate verification.
 
 Codex implemented the application, generated the landing image, and performed the local checks above. Implementation decisions checked against the brief and real archive include alias normalization, integer paise, official IDs, one restaurant per cart, Kolkata hours and the choice to enforce the ₹400 saved cap in intent 5. The Git commits and test output provide the review trail. Independent human review is not recorded.

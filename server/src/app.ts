@@ -246,7 +246,7 @@ export function createApp() {
   if (existsSync(resolve(dist, "index.html"))) {
     app.use(express.static(dist, { index: false }));
     app.get("/{*path}", (req, res, next) => {
-      if (req.accepts("html")) res.sendFile(resolve(dist, "index.html"));
+      if (req.accepts("html")) res.sendFile("index.html", { root: dist });
       else next();
     });
   }

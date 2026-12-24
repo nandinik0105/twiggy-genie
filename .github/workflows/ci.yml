@@ -1,0 +1,51 @@
+name: Verify Twiggy Genie
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: twiggy
+          POSTGRES_PASSWORD: isolated-ci-fixture
+          POSTGRES_DB: twiggy_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twiggy -d twiggy_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://twiggy:isolated-ci-fixture@127.0.0.1:5432/twiggy_ci
+      TEST_DATABASE: '1'
+      PORT: '3100'
+      APP_BASE_URL: http://127.0.0.1:3100
+      E2E_BASE_URL: http://127.0.0.1:3100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run db:generate
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Fetch and verify official catalogue
+        run: |
+          curl --fail --silent --show-error --location --retry 3 'https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip' --output "$RUNNER_TEMP/twiggy-genie.zip"
+          printf '%s  %s\n' 'c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f' "$RUNNER_TEMP/twiggy-genie.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/twiggy-genie.zip" -d data
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - run: npm test
+      - name: Keep one restaurant open in the isolated browser fixture
+        run: node --import tsx tests/browser/open-fixture.ts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser

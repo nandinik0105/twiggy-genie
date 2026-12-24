@@ -42,6 +42,23 @@ On Windows, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gem
 
 Set `GEMINI_REQUEST_INTERVAL_MS` in the environment that starts the service to pace native Gemini requests. The example uses 4,250 ms. For a five-request-per-minute project, use 12,250 ms. The 40-intent run can take several minutes because some intents make multiple provider requests.
 
+### Existing Windows workspace PostgreSQL
+
+For the portable PostgreSQL cluster in `.local/pgdata`, run the following once while PostgreSQL is stopped. It keeps the existing database and writes separate runtime and administration credentials to the current account's DPAPI-protected local application data directory.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/postgres-local.ps1 -SecureExistingCluster
+```
+
+Start PostgreSQL and Twiggy Genie in separate terminals.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/postgres-local.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gemini-local.ps1
+```
+
+The PostgreSQL launcher listens on `127.0.0.1:55439` and requires SCRAM authentication. The Gemini launcher loads the saved runtime database URL and API key into the app process. Keep those values out of `.env` for this setup. Use `scripts/postgres-local.ps1 -Migrate` for migrations with the separate administration credential. Deployments and other database hosts can continue to supply their own `DATABASE_URL`.
+
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string |
@@ -84,8 +101,11 @@ MCP results have `ok` and either typed `data` or an `error` with `code` and `mes
 | `place_order` | Required `confirmation_id`. Returns the saved order or `HIGH_VALUE_CONFIRMATION_REQUIRED` with a new confirmation ID. |
 | `track_order` | `order_id`. Returns the simulated status and event timeline. |
 | `cancel_order` | `order_id` and optional `reason`. Available before preparation. |
+| `get_recent_orders` | Optional `scope` of `active` or `recent`. Returns eligible orders owned by the authenticated account. |
 
-Order constraints accept `max_budget` (INR), `max_eta` (minutes), `diet`, `jain_friendly` and `exclude_allergens`. A stricter request limit is carried forward. To order through an external MCP assistant, display the full preview and obtain explicit human consent before using its ID. For totals above ₹2,000, display the total again and use the second ID only after a distinct approval. External MCP clients are responsible for collecting human approval in their own interface.
+Order constraints accept `max_budget` (INR), `max_eta` (minutes), `diet`, `jain_friendly`, `exclude_allergens`, and a `min_spice` or `max_spice` rating between 0 and 5. Temporary restrictions attach to the current order draft. An explicit “start over” or clearing the cart removes temporary limits. Saved dietary and allergen preferences still apply. An unclear allergen blocks checkout until the user clarifies it. Every subsequent conversational request revokes an earlier quote through the versioned cart.
+
+To order through an external MCP assistant, display the full preview and obtain explicit human consent before using its ID. For totals above ₹2,000, display the total again and use the second ID only after a distinct approval. External MCP clients are responsible for collecting human approval in their own interface.
 
 ## Testing and evaluation
 
@@ -95,13 +115,15 @@ npm test
 
 For full integration coverage, point `DATABASE_URL` at an **isolated, seeded test database** and set `TEST_DATABASE=1` before running `npm test`. Integration tests temporarily modify a few catalogue fields and restore them. Run `npm run test:browser` against the built application with Chrome available. Set `E2E_BASE_URL` for a different test origin.
 
-Start an instance with a real model before running `npm run eval`. The runner submits all 40 official requests through the chat endpoint and checks the resulting catalogue evidence, cart, approvals and orders. It records reasons, timings, counters and provider usage when available. Set `EVAL_BASE_URL` to target a different instance. Run at a time when the catalogue has open restaurants in Asia/Kolkata for meaningful ordering coverage. See the [recorded official run](evals/results/official.md). Intent 5 has a ₹400 saved cap and expects high-value confirmation above ₹2,000. The cap remains authoritative.
+Start an instance with a real model before running `npm run eval`. The runner submits all 40 official requests through the chat endpoint and checks catalogue evidence, cart, approvals and orders. It records outcome categories, P50/P95 latency, provider usage and estimated standard text list price when available. Set `EVAL_BASE_URL` to target a separate instance. Run while catalogue restaurants are open in Asia/Kolkata. The [historical 34/40 report](evals/results/official.md) is preserved. Intent 5 has a ₹400 saved cap and expects high-value confirmation above ₹2,000. The cap remains authoritative.
 
-To reproduce a targeted recheck without overwriting the 40-intent report, run `npm run eval -- --intents=2`, or supply a comma-separated list. Rechecks write to `evals/results/official-rechecks.json` and `.md`.
+To reproduce a targeted recheck, run `npm run eval -- --intents=2` or supply a comma-separated list. Every run writes its own timestamped JSON and Markdown reports in `evals/results/`.
+
+The [December 24 live official run](evals/results/official-2026-12-24T06-31-40-515Z-3bb49093.md) recorded **33/40 (82.5%)** with zero detected constraint violations on Gemini 3.5 Flash-Lite. P95 latency was 34.58 seconds. The observed standard token list-price estimate was $0.197811 with incomplete usage. The complete isolated automated suite passed 47 tests with zero skips. Desktop and mobile Chrome both passed onboarding, checkout, tracking, cancellation, and memory controls.
 
 ## Deployment
 
-Use a long-running Node.js 24 host with HTTPS, streaming response support and managed PostgreSQL. Provision the database and use `npm ci`, `npm run db:generate`, `npm run db:migrate`, `npm run db:seed` and `npm run build` during controlled setup. Start the service with `NODE_ENV=production` and `npm start`. Mount or inject the authorized dataset for seeding. Serve the built application and MCP at the same HTTPS origin, use an exact proxy count, and disable response buffering on streaming routes. Configure an uptime check at `GET /health`.
+See the [deployment runbook](docs/DEPLOYMENT.md) and [competition demo script](docs/DEMO.md). The source repository is [public on GitHub](https://github.com/nandinik0105/twiggy-genie). The Render Blueprint prepares a long-running Node.js 24 service using managed PostgreSQL. Configure the exact HTTPS origin, load protected credentials and seed the original archive before accepting traffic. Use `GET /ready` for readiness checks.
 
 After an authorized deployment, verify `/health`, the exact `/api/eval/token` contract, `/mcp` discovery and one authenticated tool call on the public origin. Verify a browser chat stream and an order tracking stream before submitting the URL.
 

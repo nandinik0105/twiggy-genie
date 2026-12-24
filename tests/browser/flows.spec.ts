@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("landing navigation, account onboarding and catalogue browsing", async ({ page }) => {
+test("onboarding, checkout, tracking, cancellation and memory controls", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Dinner, decided." })).toBeVisible();
   await page.getByRole("link", { name: "Try Genie" }).click();
@@ -33,6 +33,18 @@ test("landing navigation, account onboarding and catalogue browsing", async ({ p
   await page.getByRole("button", { name: "Preview order" }).click();
   await page.getByRole("button", { name: /Confirm order/ }).click();
   await expect(page.getByRole("heading", { name: /Placed|Accepted|Preparing|Out for delivery|Delivered/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Delivery timeline" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel simulated order" }).click();
+  await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toBeVisible();
   await expect(other.getByText("Your cart is empty")).toBeVisible({ timeout: 12_000 });
   await other.close();
+  await page.goto("/profile");
+  const useMemory = page.getByRole("checkbox", { name: "Use completed orders for recommendations" });
+  await useMemory.uncheck();
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Preferences saved." })).toBeVisible();
+  await page.reload();
+  await expect(useMemory).not.toBeChecked();
+  await page.getByRole("button", { name: "Clear memory" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Preference memory cleared." })).toBeVisible();
 });
