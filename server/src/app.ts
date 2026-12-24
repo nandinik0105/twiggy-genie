@@ -51,7 +51,7 @@ function requireJson(req: Request) {
 function signed(handler: (req: Request, res: Response, user: Awaited<ReturnType<typeof authenticate>>) => Promise<unknown>) {
   return async (req: Request, res: Response) => handler(req, res, await authenticate(req));
 }
-export function createApp() {
+export function createApp({ inProcessMcp = false } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", config.TRUST_PROXY_HOPS);
@@ -225,8 +225,8 @@ export function createApp() {
     if (!await db.chat.findFirst({ where: { id: chatId, userId: user.id }, select: { id: true } })) {
       throw new AppError("NOT_FOUND", "Conversation was not found.", 404);
     }
-    const port = req.socket.localPort;
-    if (!port) throw new AppError("INTERNAL_ERROR", "Local MCP transport is unavailable.", 500);
+    const port = inProcessMcp ? undefined : req.socket.localPort;
+    if (!inProcessMcp && !port) throw new AppError("INTERNAL_ERROR", "Local MCP transport is unavailable.", 500);
     const send = sse(res);
     const controller = new AbortController();
     res.on("close", () => controller.abort());

@@ -1,5 +1,35 @@
 # Competition deployment
 
+## Vercel and Neon
+
+1. Open [Neon Console](https://console.neon.tech/) and sign in. Create a dedicated project named `twiggy-genie` on the Free plan. Create a database named `twiggy_genie` in that project. If choosing a region, keep it close to the Vercel project's Functions region.
+2. In Neon, select **Connect**, choose the `twiggy_genie` database and its owner role, then turn **Connection pooling** off. Copy the direct TLS connection string. From this repository on Windows, run the command below and paste the string only at the masked prompt. It applies migrations and seeds the original archive. Confirm the output shows 120 restaurants and 3,000 dishes.
+
+   ```powershell
+   powershell.exe -NoProfile -File .\scripts\neon-bootstrap.ps1
+   ```
+
+3. Open [Vercel Dashboard](https://vercel.com/dashboard), sign in with GitHub if prompted, and select your personal Hobby scope. Open the Git-linked `twiggy-genie` project. If GitHub access is needed, grant the Vercel GitHub App access to `nandinik0105/twiggy-genie`, then import the repository at its root. The repository's `vercel.json` defines the build and routing.
+4. In **Settings → Environment Variables**, select **Production**. In Neon **Connect**, switch **Connection pooling** on and choose the dedicated database. Prefer an application role with access to the app's tables and sequences. Keep the direct migration connection local. Add the Vercel variables below. Mark the database URL and Gemini key **Sensitive**. Paste those values directly into Vercel.
+
+   | Name | Value |
+   |---|---|
+   | `DATABASE_URL` | Pooled TLS Neon URL for `twiggy_genie` |
+   | `LLM_API_KEY` | Your Gemini API key from Google AI Studio |
+   | `LLM_PROVIDER` | `gemini` |
+   | `LLM_MODEL` | `gemini-3.5-flash-lite`, the model used for the verified local runs |
+   | `GEMINI_REQUEST_INTERVAL_MS` | `4250` |
+   | `APP_BASE_URL` | The exact public production origin in Vercel Domains, including `https://` |
+   | `TRUST_PROXY_HOPS` | `1` for the standard Vercel ingress |
+
+5. Redeploy to Production after saving the variables. Check the public production URL, `/health`, `/ready`, and `/api/cities` before live testing. Run Genie on that exact origin. Use the same origin plus `/mcp` in the official MCP Inspector with a fresh evaluation bearer token.
+
+Vercel serves the built Vite frontend and routes HTTP API requests to the Express Function. Genie uses the MCP SDK's in-process transport within a Function invocation. External clients continue to use authenticated Streamable HTTP. Order progression is calculated from durable timestamps when API and tracking requests read orders. Tracking streams reconnect periodically.
+
+[Vercel sensitive variables](https://vercel.com/docs/environment-variables/sensitive-environment-variables) · [Neon connection pooling](https://neon.com/docs/connect/connection-pooling).
+
+## Render and managed PostgreSQL
+
 The [public GitHub repository](https://github.com/nandinik0105/twiggy-genie) is the deployment source. Twiggy Genie runs as one Node.js 24 Express service with managed PostgreSQL. The Render Blueprint uses `/ready` after the official catalogue is available. `/live` confirms the process responds and `/health` checks database connectivity. Readiness reports configured AI status without generating any model traffic.
 
 1. Sign in to [Neon Console](https://console.neon.tech/) and create a dedicated PostgreSQL project and database for Twiggy Genie. Use a TLS connection string for this database. The existing unrelated Supabase project and all local account data stay outside the deployment. [Neon connection instructions](https://neon.com/docs/connect/connect-from-any-app).

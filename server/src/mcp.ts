@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { z } from "zod";
 import { filters } from "../../shared/policy.js";
 import { authenticate } from "./auth.js";
@@ -76,6 +77,26 @@ export const tools = [
     cartSchema, false, editCart)
 ];
 
+function serverFor(userId: string) {
+  const server = new McpServer({ name: "twiggy-genie", version: "1.0.0" });
+  for (const tool of tools) tool.register(server, userId);
+  return server;
+}
+
+export async function connectMcpInProcess(userId: string) {
+  const server = serverFor(userId);
+  const client = new Client({ name: "twiggy-genie-client", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    return client;
+  } catch (error) {
+    await server.close();
+    throw error;
+  }
+}
+
 export async function authorizeMcp(req: Request, res: Response, next: NextFunction) {
   try {
     res.locals.mcpUserId = (await authenticate(req, true)).id;
@@ -92,8 +113,7 @@ export async function handleMcp(req: Request, res: Response) {
     res.set("Allow", "POST").status(405).end();
     return;
   }
-  const server = new McpServer({ name: "twiggy-genie", version: "1.0.0" });
-  for (const tool of tools) tool.register(server, res.locals.mcpUserId);
+  const server = serverFor(res.locals.mcpUserId);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => { void server.close(); });
   await server.connect(transport);

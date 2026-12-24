@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run db:generate && npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/handler.ts": {
+      "includeFiles": "evals/results/**",
+      "maxDuration": 120
+    }
+  },
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/handler" },
+    { "source": "/mcp", "destination": "/api/handler" },
+    { "source": "/health", "destination": "/api/handler" },
+    { "source": "/live", "destination": "/api/handler" },
+    { "source": "/ready", "destination": "/api/handler" },
+    { "source": "/:page(login|signup|onboarding|cart|integration|evaluations|profile)", "destination": "/index.html" },
+    { "source": "/:page(genie|explore|orders)/:path*", "destination": "/index.html" }
+  ]
+}

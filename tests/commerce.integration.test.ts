@@ -341,11 +341,14 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     }
   });
 
-  it.each(["ready", "missing", "expired", "rejected", "external edit", "other chat budget", "unknown allergen", "partial stream", "high value"])(
+  it.each(["ready", "serverless", "missing", "expired", "rejected", "external edit", "other chat budget", "unknown allergen", "partial stream", "high value"])(
     "requires a valid conversational preview before Yes (%s)", async scenario => {
       const { token, userId } = await evaluation({ budget: scenario === "high value" ? 3000 : 500 });
       const { id } = (await post("/api/chats", token).expect(201)).body;
-      const send = (message: string, chatId = id) => post(`/api/chats/${chatId}/stream`, token, { message }).expect(200);
+      const serverless = scenario === "serverless" ? createApp({ inProcessMcp: true }) : null;
+      const send = (message: string, chatId = id) => (serverless
+        ? request(serverless).post(`/api/chats/${chatId}/stream`).set(auth(token)).send({ message })
+        : post(`/api/chats/${chatId}/stream`, token, { message })).expect(200);
       const sample = await db.dish.findUniqueOrThrow({ where: { id: "D0001" } });
       await db.dish.update({ where: { id: sample.id }, data: { pricePaise: 29000 } });
       const originalFetch = globalThis.fetch;
@@ -394,8 +397,9 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
           expect((await send("Haan.")).text).toContain('"type":"order"');
         }
         const orders = await db.order.findMany({ where: { userId } });
-        expect(orders).toHaveLength(["ready", "high value"].includes(scenario) ? 1 : 0);
-        if (scenario === "ready") expect(orders[0].totalPaise).toBe(29000);
+        expect(orders).toHaveLength(["ready", "serverless", "high value"].includes(scenario) ? 1 : 0);
+        if (scenario === "ready" || scenario === "serverless") expect(orders[0].totalPaise).toBe(29000);
+        if (scenario === "serverless") expect(await db.session.count({ where: { userId, kind: "agent" } })).toBe(0);
       } finally {
         mock.mockRestore();
         config.LLM_API_KEY = oldKey;

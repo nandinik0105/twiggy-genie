@@ -6,7 +6,7 @@ import { config, db } from "./config.js";
 import { beginOrderIntent, cartSchema, editCart, mealPeriod, orderPreferences, orderSchema, placeSchema, previewSchema, profileFor, readCart, restaurantSchema } from "./commerce.js";
 import { AppError, failure, requireValue } from "./errors.js";
 import { combineLimits } from "./guardrails.js";
-import { connectMcp, invoke, tools } from "./mcp.js";
+import { connectMcp, connectMcpInProcess, invoke, tools } from "./mcp.js";
 import { modelTurn, type ModelMessage, type ModelTool } from "./llm.js";
 import { clarifiesAllergy, explicitApproval, orderRequest, rejectsPreview, requestIntent, resetsCart } from "./intent.js";
 export { explicitApproval } from "./intent.js";
@@ -62,7 +62,7 @@ export async function getChat(userId: string, id: string) {
 }
 
 export async function chatTurn(
-  userId: string, chatId: string, input: z.output<typeof chatInput>, port: number,
+  userId: string, chatId: string, input: z.output<typeof chatInput>, port: number | undefined,
   send: (event: ChatEvent) => void, aborted: AbortSignal
 ) {
   const lease = new Date(Date.now() + 100000);
@@ -116,8 +116,11 @@ export async function chatTurn(
     }
     const mcp = async () => {
       if (!client) {
-        token = await issueSession(userId, "agent", 110);
-        client = await connectMcp(new URL(`http://127.0.0.1:${port}/mcp`), token);
+        if (port === undefined) client = await connectMcpInProcess(userId);
+        else {
+          token = await issueSession(userId, "agent", 110);
+          client = await connectMcp(new URL(`http://127.0.0.1:${port}/mcp`), token);
+        }
       }
       return client;
     };
