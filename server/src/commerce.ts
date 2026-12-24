@@ -40,13 +40,17 @@ export const stageSchema = z.object({
   total: z.number(), instructions: z.string()
 });
 export const placeSchema = z.union([orderSchema, stageSchema]);
+const expectedRevision = z.number().int().nonnegative().optional();
 export const editInput = z.object({
   operation: z.enum(["add", "set", "remove", "swap", "clear"]),
-  dish_id: id.optional(), replacement_dish_id: id.optional(), quantity: quantity.optional(), constraints: constraints.optional()
+  dish_id: id.optional(), replacement_dish_id: id.optional(), quantity: quantity.optional(), constraints: constraints.optional(),
+  expected_revision: expectedRevision, expected_restaurant_id: id.optional()
 });
-export const addInput = z.object({ dish_id: id, quantity: quantity.default(1), constraints: constraints.optional() });
+export const addInput = z.object({ dish_id: id, quantity: quantity.default(1), constraints: constraints.optional(),
+  expected_revision: expectedRevision, expected_restaurant_id: id.optional() });
+export const previewInput = z.object({ constraints: constraints.optional(), expected_revision: expectedRevision, expected_restaurant_id: id.optional() });
 export const menuInput = filters.extend({ restaurant_id: id });
-export const confirmationInput = z.object({ confirmation_id: id });
+export const confirmationInput = z.object({ confirmation_id: id, expected_stage: z.union([z.literal(1), z.literal(2)]).optional() });
 export const orderInput = z.object({ order_id: id });
 export const cancelInput = orderInput.extend({ reason: z.string().trim().max(200).optional() });
 export type CartView = z.output<typeof cartSchema>;
@@ -78,14 +82,14 @@ export async function discover(userId: string, input: z.output<typeof filters>, 
   const now = new Date();
   const results = restaurants.flatMap(restaurant => {
     const open = isOpen(restaurant, now);
-    if (!restaurantId && input.open_now !== false && !open) return [];
+    if ((input.open_now ?? !restaurantId) && !open) return [];
     if (input.min_rating !== undefined && restaurant.rating < input.min_rating) return [];
     const byRestaurant = query && (restaurant.name.toLowerCase().includes(query) || restaurant.cuisine.toLowerCase().includes(query));
     const matches = restaurant.dishes.flatMap(dish => {
       if (query && !byRestaurant && !dish.name.toLowerCase().includes(query)) return [];
       if (input.spice_level !== undefined && dish.spiceLevel !== input.spice_level) return [];
       if (input.max_price !== undefined && dish.pricePaise > paise(input.max_price)) return [];
-      if (dish.pricePaise + config.DELIVERY_FEE_PAISE > budget(profile, input)) return [];
+      if (dish.pricePaise * (input.servings ?? 1) + config.DELIVERY_FEE_PAISE > budget(profile, input)) return [];
       if (dishChecks(profile, dish, input).some(result => !result.ok)) return [];
       const delivery = eta(profile, restaurant, dish.prepMinutes);
       if (input.max_eta !== undefined && delivery > input.max_eta) return [];
@@ -126,10 +130,31 @@ export async function readCart(userId: string) {
   return transaction(async tx => view(await profileFor(tx, userId), await cartFor(tx, userId)));
 }
 
+// The cart revision also versions the account-wide ordering intent.
+export async function beginOrderIntent(userId: string, requested: Constraints, clarify = false, browsing = false) {
+  return transaction(async tx => {
+    const profile = await profileFor(tx, userId);
+    const row = await cartFor(tx, userId);
+    const previous = constraints.parse(row.constraints);
+    const prior = clarify ? { ...previous, allergen_clarification_required: undefined } : previous;
+    // Discovery on an empty cart is temporary. An existing draft keeps stricter requests.
+    const limits = combineLimits(prior, browsing && !row.items.length ? {} : requested);
+    await tx.cart.update({ where: { id: row.id }, data: { constraints: limits, revision: { increment: 1 } } });
+    return view(profile, { ...row, revision: row.revision + 1 }, limits);
+  });
+}
+
+function enforceRevision(cart: CartRow, wanted?: number) {
+  if (wanted !== undefined && wanted !== cart.revision) {
+    throw new AppError("CART_STALE", "Your cart or order request changed. Refresh it before continuing.", 409);
+  }
+}
+
 export async function editCart(userId: string, input: z.output<typeof editInput>) {
   return transaction(async tx => {
     const profile = await profileFor(tx, userId);
     const cart = await cartFor(tx, userId);
+    enforceRevision(cart, input.expected_revision);
     const items = new Map(cart.items.map(item => [item.dishId, item]));
     const limits = combineLimits(constraints.parse(cart.constraints), input.constraints ?? {});
     if (input.operation === "clear") items.clear();
@@ -142,6 +167,9 @@ export async function editCart(userId: string, input: z.output<typeof editInput>
         const target = input.operation === "swap" ? input.replacement_dish_id : input.dish_id;
         if (!target) throw new AppError("DISH_REQUIRED", "Select a replacement dish.");
         const dish = requireValue(await tx.dish.findUnique({ where: { id: target } }), "Dish");
+        if (input.expected_restaurant_id && dish.restaurantId !== input.expected_restaurant_id) {
+          throw new AppError("RESTAURANT_MISMATCH", "That dish belongs to a different restaurant.", 409);
+        }
         if (input.operation === "swap") items.delete(input.dish_id);
         const amount = input.quantity ?? (input.operation === "swap" ? existing!.quantity : 1);
         const nextQuantity = input.operation === "set" ? amount : (items.get(target)?.quantity ?? 0) + amount;
@@ -156,7 +184,7 @@ export async function editCart(userId: string, input: z.output<typeof editInput>
       throw new AppError("RESTAURANT_CONFLICT", "Finish or clear the existing restaurant cart before switching restaurants.", 409);
     }
     const restaurant = restaurantId ? requireValue(await tx.restaurant.findUnique({ where: { id: restaurantId } }), "Restaurant") : null;
-    const nextLimits = nextItems.length ? limits : {};
+    const nextLimits = input.operation === "clear" ? {} : limits;
     const next = view(profile, { ...cart, restaurant, items: nextItems, revision: cart.revision + 1 }, nextLimits);
     if (input.operation !== "remove" && input.operation !== "clear") enforce(next.safety_checks);
     await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
@@ -166,7 +194,7 @@ export async function editCart(userId: string, input: z.output<typeof editInput>
   });
 }
 function snapshot(profile: Profile, cart: CartView) {
-  return digest(JSON.stringify([cart.cart_id, cart.revision, cart.total_paise,
+  return digest(JSON.stringify([cart.cart_id, cart.revision, cart.total_paise, cart.estimated_delivery_minutes, combineLimits({}, cart.constraints),
     cart.items.map(item => [item.dish_id, item.quantity, item.price_paise]), profile.revision, profile.address,
     profile.city, profile.lat, profile.lng, profile.diet, profile.allergens, profile.budgetPaise]));
 }
@@ -184,10 +212,14 @@ function ensureReady(cart: CartView) {
   enforce(cart.safety_checks);
   return cart.estimated_delivery_minutes;
 }
-export async function previewOrder(userId: string, stricter: Constraints = {}) {
+export async function previewOrder(userId: string, stricter: Constraints = {}, wantedRevision?: number, wantedRestaurant?: string) {
   return transaction(async tx => {
     const profile = await profileFor(tx, userId);
     const row = await cartFor(tx, userId);
+    enforceRevision(row, wantedRevision);
+    if (wantedRestaurant && row.restaurantId !== wantedRestaurant) {
+      throw new AppError("RESTAURANT_MISMATCH", "Your cart belongs to a different restaurant.", 409);
+    }
     const previous = constraints.parse(row.constraints);
     const limits = combineLimits(previous, stricter);
     const changed = JSON.stringify(combineLimits({}, previous)) !== JSON.stringify(limits);
@@ -264,11 +296,15 @@ export async function readOrder(userId: string, orderId: string) {
     where: { id: orderId, userId }, include: orderDetails
   }), "Order"))));
 }
-export async function listOrders(userId: string, offset = 0) {
+export async function listOrders(userId: string, offset = 0, activeOnly = false) {
   return transaction(async tx => {
-    const entries = await tx.order.findMany({ where: { userId }, orderBy: { placedAt: "desc" }, skip: offset, take: 30, include: orderDetails });
+    const entries = await tx.order.findMany({ where: { userId, status: activeOnly ? { notIn: ["DELIVERED", "CANCELLED"] } : undefined },
+      orderBy: [{ placedAt: "desc" }, { id: "desc" }], skip: offset, take: 30, include: orderDetails });
     const result = [];
-    for (const order of entries) result.push(showOrder(await advance(tx, order)));
+    for (const order of entries) {
+      const fresh = await advance(tx, order);
+      if (!activeOnly || !["DELIVERED", "CANCELLED"].includes(fresh.status)) result.push(showOrder(fresh));
+    }
     return result;
   });
 }

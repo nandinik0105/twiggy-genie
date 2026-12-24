@@ -1,6 +1,7 @@
 import { createApp } from "./app.js";
 import { advanceActiveOrders } from "./commerce.js";
 import { config, db } from "./config.js";
+import { pruneExpiredCredentials } from "./auth.js";
 
 const server = createApp().listen(config.PORT, config.HOST, () => {
   console.info(JSON.stringify({ event: "server.started", port: config.PORT }));
@@ -14,8 +15,13 @@ const simulation = setInterval(async () => {
   finally { advancing = false; }
 }, 4000);
 simulation.unref();
+const cleanup = process.env.NODE_ENV === "production" ? setInterval(() => {
+  void pruneExpiredCredentials().catch(() => console.warn(JSON.stringify({ event: "retention.retry" })));
+}, 3600000) : undefined;
+cleanup?.unref();
 function stop() {
   clearInterval(simulation);
+  clearInterval(cleanup);
   server.close(() => { void db.$disconnect(); });
   setTimeout(() => process.exit(0), 10000).unref();
 }

@@ -12,13 +12,13 @@ export type Restaurant = z.output<typeof restaurantSchema>;
 type View = z.output<typeof previewSchema> | z.output<typeof stageSchema>;
 export type Edit = { operation: "add" | "set" | "remove" | "clear"; dish_id?: string; quantity?: number };
 export function useCartEdit() {
-  const { setCart } = useStore();
+  const { cart, setCart, refreshCart } = useStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function edit(change: Edit) {
     setBusy(true); setError("");
-    try { setCart(await api<CartView>("/api/cart", "PATCH", change)); }
-    catch (reason) { setError(messageFor(reason)); }
+    try { setCart(await api<CartView>("/api/cart", "PATCH", { ...change, expected_revision: cart?.revision })); return true; }
+    catch (reason) { setError(messageFor(reason)); void refreshCart().catch(() => undefined); return false; }
     finally { setBusy(false); }
   }
   return { busy, error, edit };
@@ -36,7 +36,7 @@ export function DishRow({ dish, available = true, compact = false }: { dish: Dis
     </div>
     <div className="dish-price"><b>{money(dish.price)}</b><small><Clock3 size={13} /> {dish.estimated_delivery_minutes} min</small></div>
     <button className="button secondary small" disabled={!available || busy} aria-label={`Add ${dish.name}`} onClick={async () => {
-      await edit({ operation: "add", dish_id: dish.dish_id }); setAdded(true);
+      setAdded(await edit({ operation: "add", dish_id: dish.dish_id }));
     }}>{added && count ? <Check size={17} /> : <Plus size={17} />} {count || (compact ? "" : "Add")}</button>
   </div>;
 }
@@ -75,12 +75,19 @@ export function Explore() {
   }
   return <section className="page-width"><div className="page-heading"><span className="eyebrow">{user?.profile?.city}</span><h1>Explore restaurants</h1>
     <p>Discover dishes that fit your saved dietary, allergy and budget settings.</p></div>
+    {user?.profile && <p className="panel">Delivery profile · {statusLabel(user.profile.diet)} · {money(user.profile.budgetPaise / 100)} budget
+      {user.profile.allergens.length > 0 && ` · Excludes ${user.profile.allergens.join(", ")}`}</p>}
     <form className="filters panel" onSubmit={search}>
       <label>Search<input type="search" name="query" placeholder="Dish, cuisine or restaurant" /></label>
       <label>Max price (₹)<input type="number" name="max_price" min="1" placeholder="Any" /></label>
       <label>Max delivery (min)<input type="number" name="max_eta" min="1" max="180" placeholder="Any" /></label>
       <label>Availability<select name="open_now"><option value="true">Open now</option><option value="false">Include closed</option></select></label>
+      <label>Cuisine<input name="cuisine" placeholder="Any cuisine" /></label>
+      <label>Minimum rating<input type="number" name="min_rating" min="0" max="5" step=".1" placeholder="Any" /></label>
+      <label>Diet<select name="diet"><option value="">Saved profile</option><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option></select></label>
+      <label>Maximum spice<input type="number" name="max_spice" min="0" max="5" placeholder="Any" /></label>
       <button className="button"><Search size={17} /> Search</button>
+      <button type="reset" className="button secondary" onClick={() => { setPage(0); setParams(""); }}>Reset filters</button>
     </form>
     <Notice>{error}</Notice>{!rows && !error && <Spinner />}
     {rows && (rows.length ? <div className="restaurant-grid">{rows.map(restaurant => <RestaurantCard restaurant={restaurant} key={restaurant.restaurant_id} />)}</div>
@@ -112,35 +119,37 @@ export function MenuPage() {
 export function Shield({ cart, confirmation }: { cart: CartView; confirmation?: string }) {
   return <section className="safety"><h3><ShieldCheck size={19} /> Genie Safety Shield</h3>
     {cart.safety_checks.length ? <ul>{cart.safety_checks.map(check => <li key={check.key} className={check.ok ? "" : "failed"}>
-      {check.ok ? <Check size={14} /> : <X size={14} />} {check.message}</li>)}</ul> : <p>Checks appear after you add food.</p>}
+      {check.ok ? <Check size={14} /> : <X size={14} />} {check.code === "ALLERGEN_UNKNOWN" ? "Unknown · " : ""}{check.message}</li>)}</ul> : <p>Checks appear after you add food.</p>}
     <p>{confirmation ?? "Approval required at checkout"}</p>
     {cart.safety_checks.length > 0 && <small>Allergen checks use catalogue data. Cross-contact is possible.</small>}
   </section>;
 }
 export function CartPanel({ standalone = false }: { standalone?: boolean }) {
-  const { cart, setActive, refreshCart } = useStore();
+  const { cart, setActive, refreshCart, cartError } = useStore();
   const [preview, setPreview] = useState<View>();
   const [quoteRevision, setQuoteRevision] = useState<number>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const controls = useCartEdit();
   const navigate = useNavigate();
-  if (!cart) return <div className="cart-panel"><h2>Your cart</h2><Spinner /></div>;
+  if (!cart) return <div className="cart-panel"><h2>Your cart</h2>{cartError ?
+    <button className="button secondary" onClick={() => void refreshCart().catch(() => undefined)}>Retry loading cart</button> : <Spinner />}</div>;
   const current = cart;
-  const validPreview = preview && quoteRevision === current.revision;
+  const validPreview = preview && quoteRevision === current.revision && preview.total === current.total && Date.parse(preview.expires_at) > Date.now();
   const stage2 = validPreview && "code" in preview;
   async function checkout() {
     setBusy(true); setError("");
     try {
       if (!validPreview) {
-        setPreview(await api("/api/cart/preview", "POST"));
-        setQuoteRevision(current.revision);
+        const quote = await api<z.output<typeof previewSchema>>("/api/cart/preview", "POST", { expected_revision: current.revision });
+        setPreview(quote);
+        setQuoteRevision(quote.cart.revision);
       } else {
         const result = await api<OrderView | z.output<typeof stageSchema>>("/api/orders", "POST", { confirmation_id: preview.confirmation_id });
         if ("code" in result) setPreview(result);
         else { setPreview(undefined); setActive(result); await refreshCart(); navigate(`/orders/${result.order_id}`); }
       }
-    } catch (reason) { setError(messageFor(reason)); setPreview(undefined); }
+    } catch (reason) { setError(messageFor(reason)); setPreview(undefined); void refreshCart().catch(() => undefined); }
     finally { setBusy(false); }
   }
   return <aside className={`cart-panel ${standalone ? "standalone panel" : ""}`} aria-label="Live cart">

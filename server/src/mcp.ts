@@ -1,16 +1,16 @@
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
-import { constraints, filters } from "../../shared/policy.js";
+import { filters } from "../../shared/policy.js";
 import { authenticate } from "./auth.js";
 import { db } from "./config.js";
 import { AppError, failure } from "./errors.js";
 import {
-  addInput, cancelInput, cancelOrder, cartSchema, confirmationInput, discover, editCart, editInput,
-  menuInput, orderInput, orderSchema, placeOrder, placeSchema, previewOrder, previewSchema,
+  addInput, cancelInput, cancelOrder, cartSchema, confirmationInput, discover, editCart, editInput, listOrders,
+  menuInput, orderInput, orderSchema, placeOrder, placeSchema, previewInput, previewOrder, previewSchema,
   readCart, readOrder, restaurantSchema
 } from "./commerce.js";
 
@@ -62,33 +62,38 @@ export const tools = [
     cartSchema, false, (userId, input) => editCart(userId, { ...input, operation: "add" })),
   tool("view_cart", "Read the signed-in user's cart and actual safety checks.", empty, cartSchema, true, readCart),
   tool("preview_order", "Validate the entire cart and issue a short-lived checkout confirmation. Never places an order.",
-    z.object({ constraints: constraints.optional() }), previewSchema, false, (userId, input) => previewOrder(userId, input.constraints)),
+    previewInput, previewSchema, false, (userId, input) => previewOrder(userId, input.constraints, input.expected_revision, input.expected_restaurant_id)),
   tool("place_order", "Call only after explicit human approval for this preview. On HIGH_VALUE_CONFIRMATION_REQUIRED, show the total, obtain a second approval, then call with the new ID.", confirmationInput,
-    placeSchema, false, (userId, input) => placeOrder(userId, input.confirmation_id)),
+    placeSchema, false, (userId, input) => placeOrder(userId, input.confirmation_id, input.expected_stage)),
   tool("track_order", "Read the current simulated status and timeline of an owned order.", orderInput,
     orderSchema, true, (userId, input) => readOrder(userId, input.order_id)),
   tool("cancel_order", "Cancel an owned order before preparation starts. Obtain explicit permission first.", cancelInput,
     orderSchema, false, (userId, input) => cancelOrder(userId, input.order_id, input.reason)),
+  tool("get_recent_orders", "Find the current user's active or recent orders when an order ID is missing. If multiple active orders match, ask which one.", z.object({
+    scope: z.enum(["active", "recent"]).default("active")
+  }), z.object({ orders: z.array(orderSchema) }), true, async (userId, input) => ({ orders: await listOrders(userId, 0, input.scope === "active") })),
   tool("update_cart", "Set quantity, remove, swap within an eligible cart, or clear on the user's request. For swap supply dish_id and replacement_dish_id.", editInput,
     cartSchema, false, editCart)
 ];
 
-export async function handleMcp(req: Request, res: Response) {
-  let user: Awaited<ReturnType<typeof authenticate>>;
+export async function authorizeMcp(req: Request, res: Response, next: NextFunction) {
   try {
-    user = await authenticate(req, true);
+    res.locals.mcpUserId = (await authenticate(req, true)).id;
   } catch (error) {
     const detail = failure(error);
     if (detail.status === 401) res.set("WWW-Authenticate", 'Bearer realm="Twiggy Genie"');
     res.status(detail.status).json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: detail.message } });
     return;
   }
+  next();
+}
+export async function handleMcp(req: Request, res: Response) {
   if (req.method !== "POST") {
     res.set("Allow", "POST").status(405).end();
     return;
   }
   const server = new McpServer({ name: "twiggy-genie", version: "1.0.0" });
-  for (const tool of tools) tool.register(server, user.id);
+  for (const tool of tools) tool.register(server, res.locals.mcpUserId);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => { void server.close(); });
   await server.connect(transport);

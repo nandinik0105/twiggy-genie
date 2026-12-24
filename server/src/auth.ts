@@ -75,6 +75,22 @@ export async function logout(req: Request, res: Response) {
   if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) await db.session.deleteMany({ where: { hash: digest(token) } });
   setCookie(res, "", 0);
 }
+
+export async function pruneExpiredCredentials(now = new Date()) {
+  const expired = await db.session.findMany({ where: { expiresAt: { lte: now } }, select: { hash: true }, take: 500 });
+  if (expired.length) await db.session.deleteMany({
+    where: { hash: { in: expired.map(session => session.hash) }, expiresAt: { lte: now } }
+  });
+  const eligible = {
+    evaluation: true, email: { endsWith: "@evaluation.invalid" }, passwordHash: null,
+    createdAt: { lt: new Date(now.getTime() - 7 * 86400000) },
+    sessions: { none: { expiresAt: { gt: now } } },
+    chats: { none: { busyUntil: { gt: now } } },
+    orders: { none: { status: { notIn: ["DELIVERED", "CANCELLED"] as ("DELIVERED" | "CANCELLED")[] } } }
+  };
+  const accounts = await db.user.findMany({ where: eligible, select: { id: true }, take: 100 });
+  if (accounts.length) await db.user.deleteMany({ where: { ...eligible, id: { in: accounts.map(account => account.id) } } });
+}
 export async function cities() {
   const rows = await db.restaurant.findMany({ distinct: ["city"], orderBy: { city: "asc" }, select: { city: true } });
   return rows.map(row => row.city);

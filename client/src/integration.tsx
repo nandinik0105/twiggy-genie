@@ -57,7 +57,11 @@ export function Integration() {
 
 type Report = {
   status: string; message?: string; tested?: number; passed?: number; failed?: number; constraint_violations?: number;
-  model?: string; at?: string; tasks?: { id: number; passed: boolean; reasons: string[] }[];
+  model?: string; provider?: string; at?: string; commit?: string; report_id?: string; selected_intents?: number[];
+  success_rate?: number; average_tool_calls?: number; average_latency_ms?: number; p50_latency_ms?: number; p95_latency_ms?: number;
+  prompt_tokens?: number | null; completion_tokens?: number | null; estimated_cost_usd?: number | null; observed_token_list_price_usd?: number | null;
+  tasks?: { id: number; passed: boolean; reasons: string[]; category?: string }[];
+  runs?: Report[];
 };
 export function Evaluations() {
   const [report, setReport] = useState<Report>();
@@ -72,8 +76,28 @@ export function Evaluations() {
           <div><dt>Tested</dt><dd>{report.tested}</dd></div><div><dt>Passed</dt><dd>{report.passed ?? "—"}</dd></div>
           <div><dt>Failed</dt><dd>{report.failed ?? "—"}</dd></div><div><dt>Constraint violations</dt><dd>{report.constraint_violations ?? "—"}</dd></div>
         </dl>}
-        {report.model && <p>{report.model} · {report.at}</p>}
-        {report.tasks?.map(task => <div className="tool-doc" key={task.id}><b>Intent {task.id} · {task.passed ? "Passed" : "Failed"}</b><p>{task.reasons.join(" ")}</p></div>)}
+        {typeof report.success_rate === "number" && <p><b>Success rate {Math.round(report.success_rate * 100)}%</b>{" "}
+          <meter min={0} max={1} value={report.success_rate} aria-label="Official task success rate" /></p>}
+        {report.model && <p>{report.provider && `${report.provider} · `}{report.model} · {report.at} {report.commit && `· ${report.commit.slice(0, 7)}`}</p>}
+        <dl className="report-metrics">
+          <div><dt>Tools per intent</dt><dd>{report.average_tool_calls?.toFixed(2) ?? "—"}</dd></div>
+          <div><dt>Mean latency</dt><dd>{report.average_latency_ms === undefined ? "—" : `${(report.average_latency_ms / 1000).toFixed(2)} s`}</dd></div>
+          <div><dt>P50 latency</dt><dd>{report.p50_latency_ms === undefined ? "—" : `${(report.p50_latency_ms / 1000).toFixed(2)} s`}</dd></div>
+          <div><dt>P95 latency</dt><dd>{report.p95_latency_ms === undefined ? "—" : `${(report.p95_latency_ms / 1000).toFixed(2)} s`}</dd></div>
+        </dl>
+        <p>Reported token usage · {report.prompt_tokens?.toLocaleString() ?? "unavailable"} input · {report.completion_tokens?.toLocaleString() ?? "unavailable"} output</p>
+        <p>Estimated standard list price · {typeof report.estimated_cost_usd === "number" ? `$${report.estimated_cost_usd.toFixed(4)}` :
+          typeof report.observed_token_list_price_usd === "number" ? `$${report.observed_token_list_price_usd.toFixed(4)} for measured usage only` : "unavailable"}</p>
+        <details><summary>Individual intent outcomes</summary>{report.tasks?.map(task => <div className="tool-doc" key={task.id}>
+          <b>Intent {task.id} · {task.passed ? "Passed" : "Failed"}{task.category && ` · ${task.category}`}</b><p>{task.reasons.join(" ")}</p></div>)}</details>
+        {report.runs?.some(run => run.report_id !== report.report_id) && <section>
+          <h3>Run history</h3>
+          {report.runs.filter(run => !run.selected_intents && run.report_id !== report.report_id).map(run => <p key={run.report_id}>
+            {run.model} · {run.passed}/{run.tested} · {run.at}</p>)}
+          <h3>Targeted rechecks</h3>
+          {report.runs.filter(run => run.selected_intents).map(run => <p key={run.report_id}>
+            Intents {run.selected_intents?.join(", ")} · {run.passed}/{run.tested} · {run.at}</p>)}
+        </section>}
         <pre>npm run eval</pre>
       </section>}
     </main></div>;

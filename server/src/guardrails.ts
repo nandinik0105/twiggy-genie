@@ -41,11 +41,15 @@ export function dishChecks(profile: Profile, dish: Dish, limits: Constraints) {
   const conflict = dish.allergens.find(allergen => excluded.has(allergen)) ??
     (dish.diet === "egg" && excluded.has("egg") ? "egg" : undefined);
   const compatible = dietAllows(profile.diet, dish) && (!limits.diet || dietAllows(limits.diet, dish)) &&
-    (!limits.jain_friendly || dietAllows("jain", dish));
+    (!limits.jain_friendly || dietAllows("jain", dish)) && (!limits.nonveg_only || dish.diet === "nonveg");
+  const spice = dish.spiceLevel >= (limits.min_spice ?? 0) && dish.spiceLevel <= (limits.max_spice ?? 5);
   return [
     check("diet", compatible, "DIET_RESTRICTION", compatible ? "Matches dietary settings" : "Dish conflicts with dietary settings"),
-    check("allergens", !unknown && !conflict, unknown ? "ALLERGEN_UNKNOWN" : "ALLERGEN_CONFLICT",
-      unknown ? "Catalogue allergen data is missing or ambiguous" : conflict ? `Catalogue lists ${conflict}` : "No declared allergen match in catalogue data")
+    check("allergens", !unknown && !conflict && !limits.allergen_clarification_required,
+      limits.allergen_clarification_required ? "ALLERGEN_CLARIFICATION_REQUIRED" : unknown ? "ALLERGEN_UNKNOWN" : "ALLERGEN_CONFLICT",
+      limits.allergen_clarification_required ? "Clarify the requested allergens before checkout" :
+        unknown ? "Catalogue allergen data is missing or ambiguous" : conflict ? `Catalogue lists ${conflict}` : "No declared allergen match in catalogue data"),
+    check("spice", spice, "SPICE_RESTRICTION", spice ? "Matches the requested spice range" : "Dish conflicts with the requested spice range")
   ];
 }
 export function combineLimits(current: Constraints, next: Constraints): Constraints {
@@ -55,7 +59,11 @@ export function combineLimits(current: Constraints, next: Constraints): Constrai
   const excludes = [...new Set([...allergens.parse(current.exclude_allergens ?? []), ...allergens.parse(next.exclude_allergens ?? [])])].sort();
   return Object.fromEntries(Object.entries({
     max_budget: stricter(current.max_budget, next.max_budget), max_eta: stricter(current.max_eta, next.max_eta),
-    exclude_allergens: excludes.length ? excludes : undefined, diet, jain_friendly: current.jain_friendly || next.jain_friendly || undefined
+    exclude_allergens: excludes.length ? excludes : undefined, diet, jain_friendly: current.jain_friendly || next.jain_friendly || undefined,
+    nonveg_only: current.nonveg_only || next.nonveg_only || undefined,
+    min_spice: current.min_spice === undefined && next.min_spice === undefined ? undefined : Math.max(current.min_spice ?? 0, next.min_spice ?? 0),
+    max_spice: stricter(current.max_spice, next.max_spice),
+    allergen_clarification_required: current.allergen_clarification_required || next.allergen_clarification_required || undefined
   }).filter(([, value]) => value !== undefined));
 }
 export function budget(profile: Profile, limits: Constraints) {
@@ -67,7 +75,7 @@ export function cartChecks(profile: Profile, restaurant: Restaurant, dishes: Dis
   const withinEta = limits.max_eta === undefined || delivery <= limits.max_eta;
   const itemChecks = dishes.flatMap(dish => dishChecks(profile, dish, limits));
   return [
-    ...["diet", "allergens"].map(key => itemChecks.find(item => item.key === key && !item.ok) ??
+    ...["diet", "allergens", "spice"].map(key => itemChecks.find(item => item.key === key && !item.ok) ??
       itemChecks.find(item => item.key === key)!),
     check("budget", withinBudget, "BUDGET_EXCEEDED", withinBudget ? "Fits the order budget" : "Order exceeds the effective budget"),
     check("eta", withinEta, "ETA_EXCEEDED", withinEta ? "Delivery estimate fits the request" : "Delivery estimate exceeds the requested maximum"),

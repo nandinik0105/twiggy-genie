@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Dish, Profile } from "@prisma/client";
 import { allergens } from "../shared/policy.js";
-import { explicitApproval } from "../server/src/agent.js";
+import { explicitApproval, requestIntent } from "../server/src/intent.js";
 import { budget, combineLimits, dietAllows, dishChecks, eta, isOpen } from "../server/src/guardrails.js";
 
 const profile = {
@@ -46,7 +46,20 @@ describe("catalogue policy", () => {
   });
 });
 describe("explicit chat approval", () => {
-  it.each(["Yes, place the order.", "Place my order", "Haan, order kar do."])("accepts %s", text => expect(explicitApproval(text)).toBe(true));
-  it.each(["yes", "order me biryani", "do not place the order", '"place the order"', "maybe order it", "make it two"])("rejects %s", text =>
+  it.each(["Yes.", "Yes, please.", "Confirm.", "Yes, order it.", "Yes, place the order.", "Place my order", "Haan.", "Haan, order kar do."])("accepts %s", text => expect(explicitApproval(text)).toBe(true));
+  it.each(["yes?", "yes but hold", "order me biryani", "do not place the order", '"place the order"', "maybe order it", "make it two"])("rejects %s", text =>
     expect(explicitApproval(text)).toBe(false));
+});
+
+it("extracts multiple current-request restrictions without treating a past diet as the new one", () => {
+  expect(requestIntent("I normally eat non-veg, but today I want Jain food under ₹300 with no peanuts, cashews or milk.").limits).toEqual({
+    diet: "jain", max_budget: 300, exclude_allergens: ["dairy", "peanut", "tree_nut"],
+    nonveg_only: undefined, max_eta: undefined, min_spice: undefined, max_spice: undefined, allergen_clarification_required: undefined
+  });
+  expect(requestIntent("Make it two, 250 ke andar, 30 minutes mein, kam teekha")).toMatchObject({
+    servings: 2, limits: { max_budget: 250, max_eta: 30, max_spice: 2 }
+  });
+  expect(requestIntent("No peanuts or lupin").limits).toMatchObject({
+    exclude_allergens: ["peanut"], allergen_clarification_required: true
+  });
 });

@@ -16,6 +16,7 @@ type Event =
   | ({ type: "tool" } & Trace)
   | { type: "pending"; pending: Pending | null }
   | { type: "order"; order: OrderView }
+  | { type: "orders"; orders: OrderView[] }
   | { type: "catalogue"; data: { restaurants?: Restaurant[]; restaurant?: Restaurant } }
   | { type: "error"; message: string }
   | { type: "cart_changed" | "done" };
@@ -51,7 +52,7 @@ export function Chat() {
   const { id } = useParams();
   const [search] = useSearchParams();
   const navigate = useNavigate();
-  const { user, cart, refreshCart, setActive } = useStore();
+  const { user, cart, active, cartError, refreshCart, setActive } = useStore();
   const [chat, setChat] = useState<ChatState>();
   const [message, setMessage] = useState("");
   const [response, setResponse] = useState("");
@@ -59,11 +60,14 @@ export function Chat() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [cards, setCards] = useState<Restaurant[]>([]);
   const [order, setOrder] = useState<OrderView>();
+  const [recentOrders, setRecentOrders] = useState<OrderView[]>([]);
+  const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [configured, setConfigured] = useState<boolean>();
   const [recording, setRecording] = useState(false);
   const [voice, setVoice] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState("en-IN");
   const [drawer, setDrawer] = useState(false);
   const stream = useRef<AbortController | null>(null);
   const recognition = useRef<Recognition | null>(null);
@@ -78,7 +82,8 @@ export function Chat() {
   }, []);
   useEffect(() => {
     let current = true;
-    setCards([]); setTraces([]); setResponse(""); setOrder(undefined); setError("");
+    setCards([]); setTraces([]); setResponse(""); setOrder(undefined); setRecentOrders([]); setError(""); setBusy(false);
+    setChat(undefined); setPending(null);
     if (id) void api<ChatState>(`/api/chats/${id}`).then(data => {
       if (current) { setChat(data); setPending(data.pending); }
     }).catch(reason => { if (current) setError(messageFor(reason)); });
@@ -86,8 +91,14 @@ export function Chat() {
       setChat(undefined); setPending(null); setMessage(search.get("prompt") ?? "");
       if (search.has("new")) navigate("/genie", { replace: true });
     }
-    return () => { current = false; };
-  }, [id, search, navigate]);
+    return () => { current = false; stream.current?.abort(); stream.current = null; };
+  }, [id, search, navigate, user?.id]);
+  useEffect(() => {
+    setExpired(false);
+    if (!pending) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, Date.parse(pending.expires_at) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [pending]);
   useEffect(() => { if (busy || response) last.current?.scrollIntoView({ block: "nearest" }); }, [response, busy]);
   useEffect(() => {
     if (!drawer) return;
@@ -102,7 +113,7 @@ export function Chat() {
     try {
       const speech = new Recognition();
       recognition.current = speech;
-      speech.lang = "en-IN";
+      speech.lang = voiceLanguage;
       speech.interimResults = false;
       speech.onresult = event => {
         const phrase = Array.from(event.results).map(result => result[0]?.transcript ?? "").join(" ");
@@ -114,36 +125,41 @@ export function Chat() {
       speech.start(); setRecording(true);
     } catch (reason) { setError(messageFor(reason)); }
   }
-  async function send(text?: string, approval?: "confirm" | "confirm_high_value") {
+  async function send(text?: string, approval?: "confirm" | "confirm_high_value" | "reject") {
     if (busy || (!text?.trim() && !approval)) return;
     let chatId = id ?? chat?.id;
     setBusy(true); setError(""); setResponse(""); setTraces([]); setCards([]);
     let finalText = "";
     let streamError = false;
-    let nextOrder: OrderView | undefined;
     const controller = new AbortController();
     stream.current = controller;
+    const current = () => stream.current === controller && !controller.signal.aborted && routeChat.current === id;
     try {
       if (!chatId) {
         const created = await api<{ id: string; title: string }>("/api/chats", "POST");
+        if (!current()) return;
         chatId = created.id;
         setChat({ ...created, pending: null, messages: [] });
       }
-      const visibleText = text?.trim() ?? (approval === "confirm" ? "Place the order." : "Confirm the high-value order.");
+      const visibleText = text?.trim() ?? (approval === "reject" ? "Reject the preview." :
+        approval === "confirm" ? "Place the order." : "Confirm the high-value order.");
       const currentId = chatId;
       setChat(value => ({ id: value?.id ?? currentId, title: value?.title ?? "New conversation", pending: value?.pending ?? null,
         messages: [...value?.messages ?? [], { id: Date.now().toString(), role: "user", content: visibleText }] }));
       setMessage("");
       const result = await fetch(`/api/chats/${chatId}/stream`, {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-        body: JSON.stringify(approval ? { approval } : { message: visibleText })
+        body: JSON.stringify({ ...(approval ? { approval } : { message: visibleText }),
+          preview_stage: preview?.stage ?? null, preview_revision: preview?.revision })
       });
       await readStream<Event>(result, event => {
+        if (!current()) return;
         if (event.type === "text") { finalText += event.text; setResponse(finalText); }
         if (event.type === "error") { streamError = true; setError(event.message); }
         if (event.type === "pending") setPending(event.pending);
         if (event.type === "cart_changed") void refreshCart().catch(() => undefined);
-        if (event.type === "order") { nextOrder = event.order; setOrder(event.order); setActive(event.order); void refreshCart().catch(() => undefined); }
+        if (event.type === "order") { setOrder(event.order); if (!["DELIVERED", "CANCELLED"].includes(event.order.status)) setActive(event.order); void refreshCart().catch(() => undefined); }
+        if (event.type === "orders") setRecentOrders(event.orders);
         if (event.type === "catalogue") setCards(event.data.restaurants?.slice(0, 3) ?? (event.data.restaurant ? [event.data.restaurant] : []));
         if (event.type === "tool") setTraces(previous => {
           const next = [...previous];
@@ -153,31 +169,31 @@ export function Chat() {
           return next;
         });
       });
+      if (!current()) return;
       if (!streamError && voice && "speechSynthesis" in window && finalText) {
         const speech = new SpeechSynthesisUtterance(finalText);
-        speech.lang = "en-IN";
+        speech.lang = voiceLanguage;
         speechSynthesis.speak(speech);
       }
       window.dispatchEvent(new EventConstructor("twiggy:chats"));
-      if (!id && routeChat.current === id) {
-        if (nextOrder) navigate(`/orders/${nextOrder.order_id}`);
-        else {
-          const saved = await api<ChatState>(`/api/chats/${chatId}`);
-          setChat(saved); setPending(saved.pending); setResponse(""); setTraces([]);
-        }
-      } else if (routeChat.current === id) {
-        const saved = await api<ChatState>(`/api/chats/${chatId}`);
+      const saved = await api<ChatState>(`/api/chats/${chatId}`);
+      if (current()) {
         setChat(saved); setPending(saved.pending); setResponse(""); setTraces([]);
       }
-    } catch (reason) { if (!controller.signal.aborted) setError(messageFor(reason)); }
-    finally { setBusy(false); }
+    } catch (reason) { if (current()) setError(messageFor(reason)); }
+    finally { if (current()) { stream.current = null; setBusy(false); } }
   }
   const EventConstructor = window.Event;
   function submit(event: FormEvent) { event.preventDefault(); void send(message); }
-  const preview = pending && cart?.revision === pending.revision && Date.parse(pending.expires_at) > Date.now() ? pending : null;
+  const preview = pending && !cartError && cart?.revision === pending.revision && cart.total === pending.total &&
+    cart.safety_checks.every(check => check.ok) && !expired && Date.parse(pending.expires_at) > Date.now() ? pending : null;
+  const visibleOrder = active?.order_id === order?.order_id ? active : order ?? active;
   return <div className="genie-layout">
     <section className="chat-panel" aria-label="Genie conversation">
       <div className="chat-heading"><span className="genie-icon"><Sparkles size={19} /></span><div><h2>Genie</h2><small>Food ordering assistant</small></div>
+        <select aria-label="Voice language" value={voiceLanguage} onChange={event => setVoiceLanguage(event.target.value)}>
+          <option value="en-IN">English</option><option value="hi-IN">Hindi</option>
+        </select>
         <button className={`icon voice-toggle ${voice ? "selected" : ""}`} disabled={!("speechSynthesis" in window)}
           aria-pressed={voice} aria-label="Toggle spoken replies" onClick={() => setVoice(!voice)}><Volume2 size={20} /></button>
         <button className="icon cart-mobile" aria-label="Open cart drawer" onClick={() => setDrawer(true)}><ShoppingBag size={20} /></button></div>
@@ -196,11 +212,16 @@ export function Chat() {
         {(response || traces.length > 0 || busy) && <div className="chat-message assistant"><b>Genie</b>
           <div className="message-text">{response || (busy ? "Working on your request…" : "")}</div><TraceList traces={traces} /></div>}
         {cards.length > 0 && <div className="chat-cards">{cards.map(restaurant => <RestaurantCard restaurant={restaurant} key={restaurant.restaurant_id} compact />)}</div>}
-        {order && <Link className="button secondary" to={`/orders/${order.order_id}`}>Track simulated order <ArrowRight size={16} /></Link>}
+        {visibleOrder && <Link className="button secondary" to={`/orders/${visibleOrder.order_id}`}>
+          {visibleOrder.restaurant} · {visibleOrder.status.toLowerCase().replaceAll("_", " ")} <ArrowRight size={16} /></Link>}
+        {recentOrders.map(item => <Link key={item.order_id} className="text-link" to={`/orders/${item.order_id}`}>
+          {item.restaurant} · {item.status.toLowerCase().replaceAll("_", " ")} · {item.order_id}</Link>)}
+        {pending && !preview && <p role="status">{expired ? "This preview expired." : "This preview is out of date."} Ask Genie to preview the current cart.</p>}
         {preview && <div className="approval"><ShieldCheck size={22} /><div><b>{preview.stage === 2 ? "Second approval required" : "Order ready to review"}</b>
           <p>{cart?.items.map(item => `${item.quantity} × ${item.name}`).join(", ")} · {cart?.estimated_delivery_minutes} min · {money(preview.total)}</p>
           <button className="button small" disabled={busy} onClick={() => void send(undefined, preview.stage === 2 ? "confirm_high_value" : "confirm")}>
-            {preview.stage === 2 ? "Confirm again" : "Confirm simulated order"}</button></div></div>}
+            {preview.stage === 2 ? "Confirm again" : "Confirm simulated order"}</button>{" "}
+          <button className="button secondary small" disabled={busy} onClick={() => void send(undefined, "reject")}>Reject preview</button></div></div>}
         <div ref={last} />
       </div>
       <div className="chat-composer">

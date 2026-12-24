@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import express, { type ErrorRequestHandler, type Request, type Response } from "express";
 import helmet from "helmet";
@@ -11,12 +11,12 @@ import { authenticate, cities, editProfile, evaluationToken, issueSession, login
 import { chatInput, chatTurn, getChat } from "./agent.js";
 import {
   cancelInput, cancelOrder, confirmationInput, discover, editCart, editInput, listOrders,
-  orderPreferences, placeOrder, previewOrder, readCart, readOrder
+  orderPreferences, placeOrder, previewInput, previewOrder, readCart, readOrder
 } from "./commerce.js";
 import { config, db } from "./config.js";
 import { AppError, failure } from "./errors.js";
 import { modelConfigured, modelStatus } from "./llm.js";
-import { handleMcp, tools } from "./mcp.js";
+import { authorizeMcp, handleMcp, tools } from "./mcp.js";
 
 function limiter(limit: number, windowMs = 15 * 60000) {
   return rateLimit({ limit, windowMs, standardHeaders: "draft-8", legacyHeaders: false,
@@ -26,8 +26,8 @@ function query(input: Request["query"]) {
   const data: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (typeof value !== "string") throw new AppError("INVALID_QUERY", "Each filter must have one value.");
-    if (["max_eta", "max_budget", "max_price", "min_rating", "spice_level", "limit", "offset"].includes(key)) data[key] = Number(value);
-    else if (key === "jain_friendly" || key === "open_now") {
+    if (["max_eta", "max_budget", "max_price", "min_rating", "spice_level", "min_spice", "max_spice", "servings", "limit", "offset"].includes(key)) data[key] = Number(value);
+    else if (key === "jain_friendly" || key === "open_now" || key === "nonveg_only") {
       if (value !== "true" && value !== "false") throw new AppError("INVALID_QUERY", "Boolean filters must be true or false.");
       data[key] = value === "true";
     } else if (key === "exclude_allergens") data[key] = value.split(",");
@@ -77,6 +77,7 @@ export function createApp() {
     next();
   });
   app.use(express.json({ limit: "64kb" }));
+  app.get("/live", (_req, res) => res.json({ status: "ok" }));
   app.get("/health", async (_req, res) => {
     try {
       await db.$queryRaw`SELECT 1`;
@@ -85,17 +86,39 @@ export function createApp() {
       res.status(503).json({ status: "unavailable", database: "unreachable" });
     }
   });
+  app.get("/ready", async (_req, res) => {
+    try {
+      const [restaurants, dishes] = await Promise.all([db.restaurant.count(), db.dish.count()]);
+      const ready = restaurants >= 120 && dishes >= 3000;
+      res.status(ready ? 200 : 503).json({ status: ready ? "ok" : "catalogue_not_ready",
+        database: "reachable", catalogue: { restaurants, dishes }, ai: modelStatus() });
+    } catch {
+      res.status(503).json({ status: "unavailable", database: "unreachable", ai: modelStatus() });
+    }
+  });
   app.get("/api/cities", async (_req, res) => res.json({ cities: await cities() }));
   app.get("/api/integration", (_req, res) => res.json({
     endpoint: new URL("/mcp", config.APP_BASE_URL).href, tools: tools.map(({ name, description }) => ({ name, description })),
     model_configured: modelConfigured(),
     model_status: modelStatus(),
+    provider: config.LLM_PROVIDER,
     gemini_request_interval_ms: config.LLM_PROVIDER === "gemini" ? config.GEMINI_REQUEST_INTERVAL_MS : null,
     model: modelConfigured() ? config.LLM_MODEL : null
   }));
   app.get("/api/evaluations", async (_req, res) => {
     try {
-      res.json(JSON.parse(await readFile(resolve("evals/results/official.json"), "utf8")));
+      const directory = resolve("evals/results");
+      const names = (await readdir(directory)).filter(name =>
+        /^(?:official(?:-[a-z0-9-]+)?|helium-baseline|rechecks?(?:-[a-z0-9-]+)?)\.json$/i.test(name));
+      const reports = (await Promise.all(names.map(async name => {
+        try {
+          const value = JSON.parse(await readFile(resolve(directory, name), "utf8"));
+          return value.status === "completed" ? { ...value, report_id: name.replace(/\.json$/, "") } : null;
+        } catch { return null; }
+      }))).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      const latest = reports.find(report => !report.selected_intents && report.tested === report.official_intents);
+      if (!latest) throw new Error("No completed official run");
+      res.json({ ...latest, runs: reports.slice(0, 12).map(({ tasks: _tasks, ...report }) => report) });
     } catch {
       res.json({ status: "unavailable", message: "A live official evaluation report is not available." });
     }
@@ -105,7 +128,12 @@ export function createApp() {
   app.post("/api/auth/login", authLimiter, async (req, res) => { requireJson(req); res.json(await login(req.body, res)); });
   app.post("/api/auth/logout", async (req, res) => { requireJson(req); await logout(req, res); res.status(204).end(); });
   app.post("/api/eval/token", limiter(120), async (req, res) => { requireJson(req); res.json(await evaluationToken(req.body)); });
-  app.all("/mcp", limiter(1500), handleMcp);
+  app.all("/mcp", rateLimit({ windowMs: 15 * 60000, limit: 1500, standardHeaders: "draft-8", legacyHeaders: false,
+    skip: req => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip ?? "") }),
+    authorizeMcp,
+    rateLimit({ windowMs: 15 * 60000, limit: 180, standardHeaders: "draft-8", legacyHeaders: false,
+      keyGenerator: (_req, res) => res.locals.mcpUserId }),
+    handleMcp);
 
   app.get("/api/profile", signed(async (_req, res, user) => res.json(user)));
   app.patch("/api/profile", signed(async (req, res, user) => { requireJson(req); res.json(await editProfile(user.id, req.body)); }));
@@ -135,9 +163,13 @@ export function createApp() {
       ...dish, restaurant_id: restaurant.restaurant_id, restaurant: restaurant.name
     }))).slice(search.offset, search.offset + search.limit) });
   }));
-  app.get("/api/cart", signed(async (_req, res, user) => res.json(await readCart(user.id))));
+  app.get("/api/cart", signed(async (_req, res, user) => res.json({ ...await readCart(user.id), account_id: user.id })));
   app.patch("/api/cart", signed(async (req, res, user) => { requireJson(req); res.json(await editCart(user.id, editInput.parse(req.body))); }));
-  app.post("/api/cart/preview", signed(async (req, res, user) => { requireJson(req); res.json(await previewOrder(user.id)); }));
+  app.post("/api/cart/preview", signed(async (req, res, user) => {
+    requireJson(req);
+    const input = previewInput.parse(req.body ?? {});
+    res.json(await previewOrder(user.id, input.constraints, input.expected_revision, input.expected_restaurant_id));
+  }));
   app.post("/api/orders", signed(async (req, res, user) => {
     requireJson(req);
     const result = await placeOrder(user.id, confirmationInput.parse(req.body).confirmation_id);

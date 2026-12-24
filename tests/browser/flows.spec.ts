@@ -21,18 +21,18 @@ test("landing navigation, account onboarding and catalogue browsing", async ({ p
   await page.getByLabel("Availability").selectOption("false");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(page.getByRole("link", { name: "See menu" }).first()).toBeVisible();
-  await page.getByRole("link", { name: "See menu" }).first().click();
+  await page.goto("/explore/R001");
   await expect(page.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
   const add = page.getByRole("button", { name: /^Add / }).first();
-  if (await add.isEnabled()) {
-    await add.click();
-    await page.getByRole("link", { name: "Cart, 1 items" }).click();
-    await page.getByRole("button", { name: "Preview order" }).click();
-    await page.getByRole("button", { name: /Confirm order/ }).click();
-    await expect(page.getByRole("heading", { name: /Placed|Accepted|Preparing|Out for delivery|Delivered/ })).toBeVisible();
-  } else {
-    await expect(page.getByRole("button", { name: /^Add / }).first()).toBeDisabled();
-    await page.getByRole("link", { name: "Cart, 0 items" }).click();
-    await expect(page.getByText("Your cart is empty")).toBeVisible();
-  }
+  await expect(add).toBeEnabled();
+  await add.click();
+  const other = await page.context().newPage();
+  await other.goto("/cart");
+  await expect(other.getByRole("button", { name: "Preview order" })).toBeVisible();
+  await page.getByRole("link", { name: "Cart, 1 items" }).click();
+  await page.getByRole("button", { name: "Preview order" }).click();
+  await page.getByRole("button", { name: /Confirm order/ }).click();
+  await expect(page.getByRole("heading", { name: /Placed|Accepted|Preparing|Out for delivery|Delivered/ })).toBeVisible();
+  await expect(other.getByText("Your cart is empty")).toBeVisible({ timeout: 12_000 });
+  await other.close();
 });

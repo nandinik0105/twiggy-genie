@@ -51,7 +51,11 @@ export const constraints = z.object({
   max_eta: z.number().int().min(1).max(180).optional().describe("Maximum total delivery minutes"),
   exclude_allergens: allergenList.optional(),
   diet: diet.optional(),
-  jain_friendly: z.boolean().optional()
+  jain_friendly: z.boolean().optional(),
+  nonveg_only: z.boolean().optional(),
+  min_spice: z.number().int().min(0).max(5).optional(),
+  max_spice: z.number().int().min(0).max(5).optional(),
+  allergen_clarification_required: z.boolean().optional()
 });
 export type Constraints = z.output<typeof constraints>;
 export const filters = constraints.extend({
@@ -61,6 +65,7 @@ export const filters = constraints.extend({
   max_price: rupees.optional(),
   min_rating: z.number().min(0).max(5).optional(),
   spice_level: z.number().int().min(0).max(5).optional(),
+  servings: z.number().int().min(1).max(50).optional().describe("Servings included in the total budget"),
   open_now: z.boolean().optional(),
   limit: z.number().int().min(1).max(30).default(12),
   offset: z.number().int().min(0).max(3000).default(0)

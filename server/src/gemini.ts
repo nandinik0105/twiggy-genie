@@ -85,7 +85,8 @@ export async function geminiTurn(
     try {
       response = await send();
     } catch (error) {
-      if (signal.aborted || !(error instanceof Error) || error.name !== "TimeoutError" || attempt === 2) throw error;
+      if (signal.aborted || !(error instanceof Error) || !["TimeoutError", "TypeError"].includes(error.name)) throw error;
+      if (attempt === 2) throw new AppError("MODEL_PROVIDER_TIMEOUT", "Gemini could not establish a response in time.", 502);
       continue;
     }
     if (![500, 502, 503, 504].includes(response.status) || attempt === 2) break;

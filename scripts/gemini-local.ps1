@@ -22,6 +22,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $directory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'TwiggyGenie'
 $keyFile = Join-Path $directory 'gemini-key.dpapi'
+$databaseFile = Join-Path $directory 'postgres-url.dpapi'
 
 function Assert-GeminiKeyFormat([Security.SecureString] $Credential) {
     $value = [Net.NetworkCredential]::new('', $Credential).Password.Trim()
@@ -64,6 +65,8 @@ if ($CheckKey) {
 $previousKey = $env:LLM_API_KEY
 $previousModel = $env:LLM_MODEL
 $previousProvider = $env:LLM_PROVIDER
+$previousDatabaseUrl = $env:DATABASE_URL
+$previousInterval = $env:GEMINI_REQUEST_INTERVAL_MS
 $exitCode = 1
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
@@ -79,6 +82,12 @@ try {
         } finally {
             $key.Dispose()
         }
+        if (-not $env:DATABASE_URL -and (Test-Path -LiteralPath $databaseFile -PathType Leaf)) {
+            $database = ConvertTo-SecureString ([IO.File]::ReadAllText($databaseFile))
+            try { $env:DATABASE_URL = [Net.NetworkCredential]::new('', $database).Password }
+            finally { $database.Dispose() }
+        }
+        if (-not $env:GEMINI_REQUEST_INTERVAL_MS) { $env:GEMINI_REQUEST_INTERVAL_MS = '4250' }
         npm.cmd start
     }
     $exitCode = $LASTEXITCODE
@@ -86,6 +95,8 @@ try {
     $env:LLM_API_KEY = $previousKey
     $env:LLM_MODEL = $previousModel
     $env:LLM_PROVIDER = $previousProvider
+    $env:DATABASE_URL = $previousDatabaseUrl
+    $env:GEMINI_REQUEST_INTERVAL_MS = $previousInterval
     Pop-Location
 }
 exit $exitCode
