@@ -1,0 +1,606 @@
+{
+  "run_id": "official-2026-12-24T14-53-09-795Z-fea09d57",
+  "environment": "https://twiggy-genie-eight-beige.vercel.app",
+  "working_tree_clean": false,
+  "status": "completed",
+  "official_intents": 40,
+  "tested": 40,
+  "passed": 36,
+  "failed": 4,
+  "success_rate": 0.9,
+  "constraint_violations": 0,
+  "constraint_violation_rate": 0,
+  "average_tool_calls": 2.05,
+  "average_latency_ms": 15840.55,
+  "p50_latency_ms": 14199,
+  "p95_latency_ms": 27514,
+  "prompt_tokens": 505898,
+  "completion_tokens": 10336,
+  "tasks_with_token_usage": 40,
+  "token_usage_complete": false,
+  "estimated_cost_usd": null,
+  "observed_token_list_price_usd": 0.177609,
+  "pricing_basis": "Standard paid uncached text list price including thinking tokens. Actual billing tier and cache discounts are not inferred.",
+  "pricing_source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite",
+  "model": "gemini-3.5-flash-lite",
+  "provider": "gemini",
+  "gemini_request_interval_ms": 4250,
+  "at": "2026-12-24T14:53:09.795Z",
+  "commit": "cdc2744a1c82314d65d24ad4a5d48dd85b9597cd",
+  "verified_catalogue_limits": [
+    15,
+    29
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 21248,
+      "tool_calls": 4,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 20704,
+        "completion_tokens": 564
+      }
+    },
+    {
+      "id": 2,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 23770,
+      "tool_calls": 5,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 29700,
+        "completion_tokens": 697
+      }
+    },
+    {
+      "id": 3,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 13671,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 5676,
+        "completion_tokens": 307
+      }
+    },
+    {
+      "id": 4,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 2894,
+      "tool_calls": 0,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      }
+    },
+    {
+      "id": 5,
+      "passed": false,
+      "category": "Contradictory official expected outcome",
+      "reasons": [
+        "No first-stage preview was generated.",
+        "Official expectation conflicts with the saved budget. The service must reject any total above that cap.",
+        "Agent error: AGENT_STEP_LIMIT"
+      ],
+      "violations": [],
+      "latency_ms": 32083,
+      "tool_calls": 5,
+      "usage_complete": false,
+      "usage": {
+        "prompt_tokens": 16939,
+        "completion_tokens": 584
+      }
+    },
+    {
+      "id": 6,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 3133,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      }
+    },
+    {
+      "id": 7,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 17444,
+      "tool_calls": 3,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 31940,
+        "completion_tokens": 226
+      }
+    },
+    {
+      "id": 8,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 27514,
+      "tool_calls": 4,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 19732,
+        "completion_tokens": 449
+      }
+    },
+    {
+      "id": 9,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 8490,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 9891,
+        "completion_tokens": 149
+      }
+    },
+    {
+      "id": 10,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 18407,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 8766,
+        "completion_tokens": 347
+      }
+    },
+    {
+      "id": 11,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 3007,
+      "tool_calls": 0,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      }
+    },
+    {
+      "id": 12,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 8328,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 5759,
+        "completion_tokens": 395
+      }
+    },
+    {
+      "id": 13,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 18129,
+      "tool_calls": 3,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 20290,
+        "completion_tokens": 209
+      }
+    },
+    {
+      "id": 14,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 16937,
+      "tool_calls": 3,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 31994,
+        "completion_tokens": 631
+      }
+    },
+    {
+      "id": 15,
+      "passed": false,
+      "category": "Catalogue limitation",
+      "reasons": [
+        "No first-stage preview was generated."
+      ],
+      "violations": [],
+      "latency_ms": 76734,
+      "tool_calls": 4,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 24188,
+        "completion_tokens": 501
+      }
+    },
+    {
+      "id": 16,
+      "passed": false,
+      "category": "Provider timeout or rate-limit error",
+      "reasons": [
+        "Agent error: MODEL_STREAM_FAILED"
+      ],
+      "violations": [],
+      "latency_ms": 9647,
+      "tool_calls": 1,
+      "usage_complete": false,
+      "usage": {
+        "prompt_tokens": 2775,
+        "completion_tokens": 32
+      }
+    },
+    {
+      "id": 17,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 13627,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 8478,
+        "completion_tokens": 109
+      }
+    },
+    {
+      "id": 18,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 2911,
+      "tool_calls": 0,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      }
+    },
+    {
+      "id": 19,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 12555,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 9758,
+        "completion_tokens": 110
+      }
+    },
+    {
+      "id": 20,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 18862,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 8545,
+        "completion_tokens": 155
+      }
+    },
+    {
+      "id": 21,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 15137,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 15198,
+        "completion_tokens": 902
+      }
+    },
+    {
+      "id": 22,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 26882,
+      "tool_calls": 4,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 19317,
+        "completion_tokens": 488
+      }
+    },
+    {
+      "id": 23,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 13473,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 10968,
+        "completion_tokens": 117
+      }
+    },
+    {
+      "id": 24,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 14590,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 8478,
+        "completion_tokens": 105
+      }
+    },
+    {
+      "id": 25,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 2838,
+      "tool_calls": 0,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      }
+    },
+    {
+      "id": 26,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 8400,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 5782,
+        "completion_tokens": 455
+      }
+    },
+    {
+      "id": 27,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 19093,
+      "tool_calls": 3,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 16812,
+        "completion_tokens": 215
+      }
+    },
+    {
+      "id": 28,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 16981,
+      "tool_calls": 3,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 31972,
+        "completion_tokens": 227
+      }
+    },
+    {
+      "id": 29,
+      "passed": false,
+      "category": "Catalogue limitation",
+      "reasons": [
+        "No first-stage preview was generated."
+      ],
+      "violations": [],
+      "latency_ms": 26638,
+      "tool_calls": 4,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 28156,
+        "completion_tokens": 464
+      }
+    },
+    {
+      "id": 30,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 10742,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 10392,
+        "completion_tokens": 405
+      }
+    },
+    {
+      "id": 31,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 20825,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 8466,
+        "completion_tokens": 114
+      }
+    },
+    {
+      "id": 32,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 2818,
+      "tool_calls": 0,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      }
+    },
+    {
+      "id": 33,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 8189,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 5762,
+        "completion_tokens": 360
+      }
+    },
+    {
+      "id": 34,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 16179,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 8456,
+        "completion_tokens": 103
+      }
+    },
+    {
+      "id": 35,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 17633,
+      "tool_calls": 3,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 31765,
+        "completion_tokens": 237
+      }
+    },
+    {
+      "id": 36,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 21291,
+      "tool_calls": 4,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 20256,
+        "completion_tokens": 170
+      }
+    },
+    {
+      "id": 37,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 11473,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 12103,
+        "completion_tokens": 324
+      }
+    },
+    {
+      "id": 38,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 13197,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 8460,
+        "completion_tokens": 93
+      }
+    },
+    {
+      "id": 39,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 3653,
+      "tool_calls": 0,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      }
+    },
+    {
+      "id": 40,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 14199,
+      "tool_calls": 2,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 8420,
+        "completion_tokens": 92
+      }
+    }
+  ]
+}

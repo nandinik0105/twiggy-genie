@@ -81,20 +81,34 @@ A separate live test used the exact request “Order vegetarian food under ₹30
 
 | Competition item | Readiness |
 |---|---|
-| M1 · Accounts and profiles | Verified locally, including exact evaluation token shape, fresh users and cross-user isolation. |
-| M2 · Commerce and lifecycle | Verified locally, including cart filtering, simulated checkout, tracking and cancellation. |
-| M3 · Remote authenticated MCP | Verified on loopback with the official SDK. Public HTTPS connection awaits deployment. |
+| M1 · Accounts and profiles | Verified on public HTTPS, including signup, login, a secure session cookie, persisted profile, and isolated evaluation accounts. |
+| M2 · Commerce and lifecycle | Verified in production, including discovery, cart isolation, simulated checkout, high-value confirmation, cancellation and SSE reconnection. |
+| M3 · Remote authenticated MCP | All eight mandatory tools exercised on the public HTTPS endpoint using the official SDK. Anonymous, invalid-token and cross-account requests were rejected. |
 | M4 · Real multi-turn agent | Verified with live Gemini, contextual confirmation and backend order state. The official run records remaining failed intents. |
 | M5 · Backend guardrails | Verified through database regressions and the official run. The ₹400 cap for intent 5 remained effective. |
-| M6 · Official evaluation | All 40 attempted in a versioned report, with separate rechecks and usage limitations. |
+| M6 · Official evaluation | Production passed 36 of all 40 intents. Full runs and targeted rechecks are versioned separately. |
 | G1 · Streaming and traces | Verified locally through Genie and its tool observations. |
 | G2 · Preference memory | Verified live repeat ordering and current-price and safety checks. Delivered-only recall, isolation, disable and reset passed in automated tests. |
-| G3 · Live tracking | Locally verified, including authenticated SSE reconnection and restart recovery in integration tests. |
+| G3 · Live tracking | A public SSE stream delivered a cancellation and a reconnect returned that persisted status. Restart recovery also passed in local integration tests. |
 | Hinglish | Live Gemini checkout and second approval verified. Broader Hinglish dialogue coverage remains. |
 | Voice | Editable transcripts and language selection are available. Microphone and synthesis on public HTTPS await verification. |
 | Time-of-day recommendations | Existing Kolkata-time meal context is available. Dedicated live coverage remains. |
-| Group ordering | Deferred behind public deployment and verification. |
-| Public deployment | Render Blueprint and a managed PostgreSQL runbook are ready. Hosting login and protected environment setup are required. |
+| Group ordering | Deferred. |
+| Public deployment | Vercel Hobby and the existing Neon Free production branch are live. |
+
+## Production verification
+
+The public Vercel deployment, built from `cdc2744`, reached READY. Production uses the existing Neon `production` branch and its dedicated `twiggy_genie` database, owned by `neondb_owner`. Prisma applied the existing initial migration. Two seed runs produced the same catalogue fingerprint, with 120 restaurants, 3,000 dishes, six cities, zero orphan dishes, and zero restaurants without dishes. The original dataset marks 111 restaurants available, subject to their scheduled hours. Both credentials are sensitive Vercel variables scoped to Production. [Public demo](https://twiggy-genie-eight-beige.vercel.app) · [Production build](https://vercel.com/nandinik0105s-projects/twiggy-genie/2kVdMzsFD7pKKq84LJZBf2uVyhGb).
+
+- Public Chrome signup, logout, login, secure cookie, profile persistence, restaurant discovery and menus passed.
+- The official MCP SDK executed all eight mandatory tools. The evaluation endpoint issued distinct bearer tokens with the required response shape. Anonymous and invalid bearer requests returned HTTP 401. A different user could not use an existing confirmation or read the order.
+- The production server rejected a nonvegetarian dish, a dish containing the declared peanut allergen, and a cart exceeding the requested budget. The rejected attempts left the cart empty.
+- Live Gemini 3.5 Flash-Lite generated a catalogue-backed recommendation and a separate natural-language order preview. The ₹272 order count was zero before consent and one after “Yes.” The live SSE stream returned the owned order. A separate ₹2,401 MCP order created zero orders on first approval and one on second approval. An open tracking stream delivered a cancellation and a reconnect returned the cancelled state.
+- The local PostgreSQL integration suite passed all 58 automated tests with database coverage enabled. GitHub Actions passed the build, seeded database suite and browser checks. [Actions run](https://github.com/nandinik0105/twiggy-genie/actions/runs/51607058993).
+
+The production evaluation used Gemini 3.5 Flash-Lite on December 24, 2026. It passed **36/40 (90%)**, with zero detected constraint violations, 2.05 average tool calls, 15.84 seconds mean latency, 14.20 seconds P50, and 27.51 seconds P95. Failures were intent 5's saved-budget conflict, missing catalogue dishes in intents 15 and 29, and an interrupted provider stream in intent 16. The provider reported at least 505,898 input and 10,336 output tokens. Usage was incomplete. The report's $0.177609 observed list-price comparison uses standard paid text rates. AI Studio showed the configured project on Free tier before the run. The runner recorded a working tree with documentation edits and evaluated Vercel deployment commit `cdc2744`. [Production official evaluation](../evals/results/official-2026-12-24T14-53-09-795Z-fea09d57.md).
+
+The interrupted intent 16 passed a separate production recheck. The full official score remains 36/40. [Production recheck](../evals/results/recheck-2026-12-24T15-04-03-858Z-400eddda.md).
 
 For reproduction, follow the [README setup](../README.md) and the [deployment runbook](DEPLOYMENT.md). Use a dedicated seeded database and `TEST_DATABASE=1` for `npm test`. Run `npm run test:browser` against a built application with Chrome available. Run `npm run eval` against the real configured instance. Each new report is written under a unique run identifier in `evals/results/`.
 
@@ -116,6 +130,6 @@ For reproduction, follow the [README setup](../README.md) and the [deployment ru
 - [Genie consent](../server/src/agent.ts) binds approval to the pending stage in the owned conversation and prevents model-controlled checkout.
 - [Application boundaries](../server/src/app.ts) cover exact browser origins, per-process limits, SSE ownership, and safe errors.
 
-The [public GitHub repository](https://github.com/nandinik0105/twiggy-genie) contains the source. [Production deployment](DEPLOYMENT.md) requires a dedicated PostgreSQL database and a Render environment. The evidence covers an official SDK client on loopback. Public HTTPS and consumer client integrations require separate verification.
+The deployment runbook covers the live Vercel and Neon configuration and the standalone Render option. The official SDK verification covers authenticated public Streamable HTTP. Specific consumer client connections and public browser voice controls remain unverified. [Public MCP endpoint](https://twiggy-genie-eight-beige.vercel.app/mcp) · [Deployment runbook](DEPLOYMENT.md).
 
 Codex implemented the application, generated the landing image, and performed the local checks above. Implementation decisions checked against the brief and real archive include alias normalization, integer paise, official IDs, one restaurant per cart, Kolkata hours and the choice to enforce the ₹400 saved cap in intent 5. The Git commits and test output provide the review trail. Independent human review is not recorded.

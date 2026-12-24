@@ -6,7 +6,7 @@ flowchart LR
   Assistant[External MCP assistant] -->|Bearer Streamable HTTP| MCP[MCP SDK endpoint]
   Express --> Genie[Genie chat]
   Genie -->|Provider streaming API| Model[Configured model]
-  Genie -->|Authenticated loopback MCP client| MCP
+  Genie -->|Owned MCP session| MCP
   MCP --> Commerce[Commerce services]
   Express --> Commerce
   Commerce --> Guardrails[Deterministic guardrails]
@@ -16,7 +16,7 @@ flowchart LR
   Simulator[Durable delivery simulator] --> Commerce
 ```
 
-One process serves static assets, account and commerce REST routes, SSE streams and a stateless MCP transport. Each request resolves the identity from an expiring server-side session. Browser accounts use an HTTP-only same-site cookie. MCP requires an explicit bearer credential. The service validates the configured browser origin on writes and on MCP connections that supply an Origin header. Credential issuance is rate limited. HTTPS cookies are marked Secure.
+Vercel serves the built Vite assets and routes account and commerce REST routes, SSE streams and stateless MCP to the Express Function. The standalone Node server also serves the built assets. Each request resolves the identity from an expiring server-side session. Browser accounts use an HTTP-only same-site cookie. MCP requires an explicit bearer credential. The service validates the configured browser origin on writes and on MCP connections that supply an Origin header. Credential issuance is rate limited. HTTPS cookies are marked Secure.
 
 ## Data and boundaries
 
@@ -55,7 +55,7 @@ sequenceDiagram
 
 The confirmation record stores the credential hash, bound identity, cart and profile versions, canonical item and price snapshot hash, quoted total, expiry, stage and consumption timestamp. Checkout revalidates the live catalog, writes immutable item snapshots and the first lifecycle event, consumes the confirmation and empties the cart in one serializable transaction. The unique order-to-confirmation relation backs up transaction isolation. The first high-value approval consumes its credential and returns a stage-two credential without writing an order. Repeated attempts cannot create a duplicate.
 
-Genie uses an official SDK client on the local HTTP endpoint. Its short-lived delegated bearer credential is removed after each turn. The model never receives `place_order` or checkout credentials. The application stores the pending stage in the owned conversation and submits the tool call after a distinct explicit approval. Secrets are omitted from chat SSE and message data returned to the browser. External assistants hold their own approvals and credentials and must make consent checks in their interface.
+Genie uses the official SDK. On Vercel its in-process MCP session is bound to the authenticated browser or evaluation user for the lifetime of the invocation. On standalone Node, the loopback HTTP transport uses a short-lived delegated bearer credential that is removed after each turn. The model never receives `place_order` or checkout credentials. The application stores the pending stage in the owned conversation and submits the tool call after a distinct explicit approval. Secrets are omitted from chat SSE and message data returned to the browser. External assistants hold their own approvals and credentials and must make consent checks in their interface.
 
 ### Order intent and approval
 
@@ -71,8 +71,8 @@ Gemini Helium and the supported Gemini Flash-Lite models use Google's native str
 
 The simulator calculates due states from the persisted placement time, ETA and saved acceleration factor. It catches up after restart or on a fresh read and writes one event per reached status. Tracking polls owned records internally and emits changed status through SSE. Cancellation is restricted to the first two states. Authenticated `get_recent_orders` supplies candidate IDs. Genie asks which order the user means when several are active, and calls cancellation only for explicit user intent. The workspace and conversation show live status. Browser cart polling is scoped to the current account and rejects older revisions. Changing conversations aborts the previous stream.
 
-Evaluations create separate accounts and use the same web chat stream, internal MCP endpoint and commerce database as real sessions. The runner checks observed state and official expected fields and records errors. Time-dependent catalogue availability and the supplied conflict in intent 5 are recorded constraints on interpretation. No provider cost estimate is shown without verified pricing for the selected model.
+Evaluations create separate accounts and use the same web chat stream, MCP tool registry and commerce database as real sessions. The runner checks observed state and official expected fields and records errors. Time-dependent catalogue availability and the supplied conflict in intent 5 are recorded constraints on interpretation. No provider cost estimate is shown without verified pricing for the selected model.
 
-Production runs the same process behind HTTPS and a proxy with SSE buffering disabled. PostgreSQL persists users, carts, approvals and lifecycle events. Liveness, database health and catalogue readiness use separate endpoints. Model configuration is reported without sending a model prompt. Authenticated MCP limits apply per account, with an IP limit for external callers. A production-only maintenance job prunes expired sessions and old inactive synthetic evaluation users in bounded batches. Rate limits remain per replica.
+Production uses a pooled TLS connection from the Vercel Function to the dedicated Neon database. Prisma migrations and catalogue import use the direct connection from the operator's terminal. Liveness, database health and catalogue readiness use separate endpoints. Model configuration is reported without sending a model prompt. Authenticated MCP limits apply per account, with an IP limit for external callers. Rate limits are per Function instance. Tracking SSE sessions roll over after 60 seconds, and each new read catches up from the persisted order timeline. The maintenance timer for expired sessions and inactive evaluation accounts runs only in standalone production Node. [Production website](https://twiggy-genie-eight-beige.vercel.app) · [Deployment runbook](docs/DEPLOYMENT.md).
 
 The bundled MCP SDK v1 uses the 2025-era Streamable HTTP protocol supported by the verified client. Provider adapters use each vendor's documented Chat Completions interface. [MCP SDK v1 server](https://ts.sdk.modelcontextprotocol.io/server), [Gemini compatibility](https://ai.google.dev/gemini-api/docs/openai), [Groq compatibility](https://console.groq.com/docs/openai), [OpenRouter streaming](https://openrouter.ai/docs/api/reference/streaming).

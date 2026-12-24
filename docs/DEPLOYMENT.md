@@ -28,6 +28,15 @@
 
 Vercel serves the built Vite frontend and routes HTTP API requests to the Express Function. Genie uses the MCP SDK's in-process transport within a Function invocation. External clients continue to use authenticated Streamable HTTP. Order progression is calculated from durable timestamps when API and tracking requests read orders. Tracking streams reconnect periodically.
 
+The production origin is `https://twiggy-genie-eight-beige.vercel.app`. Use that origin for browser testing and append `/mcp` for the official SDK or MCP Inspector. Set the evaluation target in PowerShell before running the official suite from the repository.
+
+```powershell
+$env:EVAL_BASE_URL = 'https://twiggy-genie-eight-beige.vercel.app'
+npm.cmd run eval
+```
+
+Run the full suite only when the configured provider has sufficient quota. Use `TEST_DATABASE=1` against an isolated, seeded database for automated database tests.
+
 [Vercel sensitive variables](https://vercel.com/docs/environment-variables/sensitive-environment-variables) · [Neon connection pooling](https://neon.com/docs/connect/connection-pooling).
 
 ## Render and managed PostgreSQL

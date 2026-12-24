@@ -119,15 +119,15 @@ Start an instance with a real model before running `npm run eval`. The runner su
 
 To reproduce a targeted recheck, run `npm run eval -- --intents=2` or supply a comma-separated list. Every run writes its own timestamped JSON and Markdown reports in `evals/results/`.
 
-The [clean-commit live official run](evals/results/official-2026-12-24T06-52-48-517Z-b308b10f.md) recorded **33/40 (82.5%)** with zero detected constraint violations on Gemini 3.5 Flash-Lite. P95 latency was 21.67 seconds. The observed standard token list-price estimate was $0.182013 with incomplete usage. Desktop and mobile Chrome both passed onboarding, checkout, tracking, cancellation, memory controls and account switching.
+The **production run passed 36/40 (90%)**, with zero detected constraint violations on Gemini 3.5 Flash-Lite and a P95 latency of 27.51 seconds. The earlier clean-commit local run passed 33/40. [Production run](evals/results/official-2026-12-24T14-53-09-795Z-fea09d57.md) · [Earlier local run](evals/results/official-2026-12-24T06-52-48-517Z-b308b10f.md).
 
-The complete isolated automated suite passed 57 tests with zero skips. The later allergy-refusal recheck passed all four selected intents. [Allergy recheck](evals/results/recheck-2026-12-24T07-03-44-838Z-13b6b4ae.md) · [Developer report](docs/DEVELOPER_REPORT.md).
+The complete isolated automated suite passed 58 tests with zero skips. Desktop and mobile Chrome passed onboarding, checkout, tracking, cancellation, memory controls and account switching in CI. Public Chrome, live Gemini, and the official MCP SDK were verified separately. [Developer report](docs/DEVELOPER_REPORT.md).
 
 ## Deployment
 
-See the [deployment runbook](docs/DEPLOYMENT.md) and [competition demo script](docs/DEMO.md). The source repository is [public on GitHub](https://github.com/nandinik0105/twiggy-genie). The Render Blueprint prepares a long-running Node.js 24 service using managed PostgreSQL. Configure the exact HTTPS origin, load protected credentials and seed the original archive before accepting traffic. Use `GET /ready` for readiness checks.
+The public production application uses Vercel Hobby and the dedicated `twiggy_genie` database on Neon. Use `GET /ready` to check catalogue readiness. [Public demo](https://twiggy-genie-eight-beige.vercel.app) · [Public MCP endpoint](https://twiggy-genie-eight-beige.vercel.app/mcp) · [Readiness](https://twiggy-genie-eight-beige.vercel.app/ready).
 
-After an authorized deployment, verify `/health`, the exact `/api/eval/token` contract, `/mcp` discovery and one authenticated tool call on the public origin. Verify a browser chat stream and an order tracking stream before submitting the URL.
+The deployment runbook covers the protected environment, direct migration, seed verification, and public endpoint checks. The Render Blueprint is also available for long-running Node hosting. [Deployment runbook](docs/DEPLOYMENT.md) · [Competition demo script](docs/DEMO.md).
 
 ## Architecture and limitations
 
