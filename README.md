@@ -150,3 +150,9 @@ Genie ranks eligible dishes for five Asia/Kolkata meal periods. Optional Open-Me
 Gemini 3.5 Flash-Lite passed **37 of 40 official intents (92.5%)** with zero detected constraint violations. The run made 115 provider requests and averaged 2.13 MCP tool calls per intent. Mean latency was 14.41 seconds, P50 was 12.90 seconds and P95 was 25.32 seconds. The provider reported 530,787 input tokens and 11,715 output tokens. Those observed tokens correspond to a $0.188524 standard paid list-price estimate. Complete usage and actual charges were unavailable. [Full report](evals/results/official-2026-12-25T18-30-24-456Z-714abfc2.md) · [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite).
 
 This full run used real Gemini, real authenticated MCP, untouched official fixtures and isolated PostgreSQL with an Asia/Kolkata daytime test clock. It started before the release commit with code changes in the working tree. The previous 36/40 public result remains the measured production benchmark. Intent 5 conflicted with the saved budget. Intents 15 and 29 requested an exact dish absent in their selected cities.
+
+## Group orders
+
+Open **Group orders**, choose a restaurant, and set a combined budget. Generate a 24-hour invitation link and send it to the people you want to join. Each guest signs in with a delivery profile in the same city, joins the group, and manages their own dishes in the live shared cart. The host sees the combined total and approves checkout. An order above ₹2,000 requires a second approval.
+
+Explore includes closed restaurants by default with ordering disabled. Use **Open now** for immediate ordering. Both individual and group checkout use the official opening hours in Asia/Kolkata. [Group-order walkthrough](docs/DEMO.md).

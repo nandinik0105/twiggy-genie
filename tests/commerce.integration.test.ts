@@ -84,6 +84,130 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     const profile = (await request(server).get("/api/profile").set(auth(second.token)).expect(200)).body.profile;
     expect(profile).toMatchObject({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budgetPaise: 50000 });
   });
+  it("browses the Pune catalogue after hours while open-only search and checkout enforce closing time", async () => {
+    vi.setSystemTime(new Date("2026-12-23T19:00:00Z"));
+    const { token } = await evaluation({ city: "Pune", budget: 3000 });
+    expect(await db.restaurant.count({ where: { city: "Pune" } })).toBe(20);
+    expect(await db.dish.count({ where: { restaurant: { city: "Pune" } } })).toBe(500);
+    const path = "/api/restaurants";
+    const { body } = await request(server).get(path).query({ open_now: "false", limit: 30 }).set(auth(token)).expect(200);
+    expect(body.restaurants.length).toBeGreaterThan(0);
+    expect(body.restaurants.every((restaurant: { open_now: boolean }) => !restaurant.open_now)).toBe(true);
+    const open = await request(server).get(path).query({ open_now: "true" }).set(auth(token)).expect(200);
+    expect(open.body.restaurants).toEqual([]);
+    await cart(token, "add", body.restaurants[0].matching_dishes[0].dish_id, 1).expect(409);
+  });
+
+  it("requires membership and a valid expiring invitation, and synchronizes only the owner's cart lines", async () => {
+    const host = await evaluation();
+    const guest = await evaluation();
+    const created = await post("/api/groups", host.token, { name: "Lunch team", restaurant_id: "R001", budget: 1800 }).expect(201);
+    const path = "/api/groups/" + created.body.id;
+    const group = (token: string) => request(server).get(path).set(auth(token));
+    await group(guest.token).expect(404);
+    await request(server).get(path).expect(401);
+    const invite = async () => {
+      const response = await post(path + "/invitation", host.token).expect(200);
+      const url = new URL(response.body.url);
+      expect(url.pathname).toBe("/group-invite");
+      expect(url.search).toBe("");
+      return url.hash.slice(1);
+    };
+    const oldToken = await invite();
+    const nextToken = await invite();
+    expect(nextToken).not.toBe(oldToken);
+    const stored = await db.groupOrder.findUniqueOrThrow({ where: { id: created.body.id } });
+    expect(stored.inviteHash).toBe(digest(nextToken));
+    await post("/api/groups/join", guest.token, { token: oldToken }).expect(404);
+    await db.groupOrder.update({ where: { id: stored.id }, data: { inviteExpiresAt: openTime } });
+    await post("/api/groups/join", guest.token, { token: nextToken }).expect(404);
+    await db.groupOrder.update({ where: { id: stored.id }, data: { inviteExpiresAt: stored.inviteExpiresAt } });
+    await post("/api/groups/join", guest.token, { token: nextToken }).expect(200);
+    await post("/api/groups/join", guest.token, { token: nextToken }).expect(200);
+    await post(path + "/invitation", guest.token).expect(403);
+    const joined = (await group(host.token).expect(200)).body;
+    expect(joined.members).toHaveLength(2);
+    expect(JSON.stringify(joined)).not.toContain("evaluation.invalid");
+    expect(JSON.stringify(joined)).not.toContain("Competition demo location");
+    const edit = (token: string, revision: number, quantity: number, extra = {}) =>
+      request(server).patch(path + "/items").set(auth(token)).send({ dish_id: "D0001", revision, quantity, ...extra });
+    const hostCart = (await edit(host.token, joined.revision, 1).expect(200)).body;
+    await edit(guest.token, joined.revision, 2).expect(409);
+    await edit(guest.token, hostCart.revision, 2, { user_id: host.userId }).expect(400);
+    const both = (await edit(guest.token, hostCart.revision, 2).expect(200)).body;
+    expect((await group(host.token)).body.total).toBe(3 * 343);
+    expect(both.members.find((member: { id: string }) => member.id === host.userId).items[0].quantity).toBe(1);
+    expect((await request(server).get("/api/cart").set(auth(host.token))).body.items).toEqual([]);
+    await request(server).delete(path + "/invitation").set(auth(host.token)).expect(204);
+    await post("/api/groups/join", guest.token, { token: nextToken }).expect(404);
+    await request(server).delete(path + "/members/" + guest.userId).set(auth(guest.token)).expect(204);
+    await group(guest.token).expect(404);
+    expect((await group(host.token)).body.subtotal).toBe(343);
+  });
+
+  it("enforces each participant's safety and shared restrictions with closed restaurants blocked at checkout", async () => {
+    const host = await evaluation();
+    const guest = await evaluation({ diet: "jain", allergens: ["cashews"] });
+    const created = await post("/api/groups", host.token, { name: "Safe menu", restaurant_id: "R001", budget: 500,
+      restrictions: { exclude_allergens: ["milk"], max_eta: 90 } }).expect(201);
+    const path = "/api/groups/" + created.body.id;
+    const invite = new URL((await post(path + "/invitation", host.token).expect(200)).body.url).hash.slice(1);
+    await post("/api/groups/join", guest.token, { token: invite }).expect(200);
+    const group = (await request(server).get(path).set(auth(guest.token)).expect(200)).body;
+    const edit = (token: string, dish_id: string, quantity: number) =>
+      request(server).patch(path + "/items").set(auth(token)).send({ dish_id, quantity, revision: group.revision });
+    expect((await edit(guest.token, "D0001", 1).expect(409)).body.code).toBe("GROUP_ITEM_RESTRICTED");
+    expect((await edit(guest.token, "D0003", 1).expect(409)).body.code).toBe("GROUP_ITEM_RESTRICTED");
+    expect((await edit(host.token, "D0001", 2).expect(409)).body.code).toBe("BUDGET_EXCEEDED");
+    const updated = (await edit(host.token, "D0001", 1).expect(200)).body;
+    vi.setSystemTime(new Date("2026-12-23T19:00:00Z"));
+    expect((await post(path + "/preview", host.token, { revision: updated.revision }).expect(409)).body.code).toBe("RESTAURANT_UNAVAILABLE");
+  });
+
+  it("lets only the host place one group order with two approvals and emits notifications for both members", async () => {
+    const host = await evaluation({ budget: 4500 });
+    const guest = await evaluation({ budget: 4500 });
+    const created = await post("/api/groups", host.token, { name: "Team dinner", restaurant_id: "R001", budget: 4500 }).expect(201);
+    const path = "/api/groups/" + created.body.id;
+    const invite = new URL((await post(path + "/invitation", host.token).expect(200)).body.url).hash.slice(1);
+    await post("/api/groups/join", guest.token, { token: invite }).expect(200);
+    const group = (token: string) => request(server).get(path).set(auth(token)).expect(200);
+    const edit = (token: string, revision: number, quantity: number) =>
+      request(server).patch(path + "/items").set(auth(token)).send({ dish_id: "D0001", quantity, revision }).expect(200);
+    const first = await edit(host.token, (await group(host.token)).body.revision, 5);
+    const cart = await edit(guest.token, first.body.revision, 3);
+    const preview = (token: string, revision: number) => post(path + "/preview", token, { revision });
+    const submit = (token: string, confirmation_id: string, stage: number) => post(path + "/checkout", token, { confirmation_id, stage });
+    await preview(guest.token, cart.body.revision).expect(403);
+    const stale = (await preview(host.token, cart.body.revision).expect(200)).body;
+    await submit(guest.token, stale.confirmation_id, 1).expect(403);
+    const changed = await edit(guest.token, cart.body.revision, 4);
+    expect((await submit(host.token, stale.confirmation_id, 1).expect(409)).body.code).toBe("GROUP_STALE");
+    const firstQuote = (await preview(host.token, changed.body.revision).expect(200)).body;
+    const high = (await submit(host.token, firstQuote.confirmation_id, 1).expect(200)).body;
+    expect(high.stage).toBe(2);
+    expect(await db.order.count({ where: { groupId: created.body.id } })).toBe(0);
+    await submit(host.token, firstQuote.confirmation_id, 1).expect(409);
+    const profile = { ...standard, budget: 4500, address: "Group test address" };
+    await request(server).patch("/api/profile").set(auth(guest.token)).send({ ...profile, diet: "jain" }).expect(200);
+    expect((await submit(host.token, high.confirmation_id, 2).expect(409)).body.code).toBe("GROUP_ITEM_RESTRICTED");
+    await request(server).patch("/api/profile").set(auth(guest.token)).send(profile).expect(200);
+    expect((await submit(host.token, high.confirmation_id, 2).expect(409)).body.code).toBe("GROUP_STALE");
+    const fresh = (await preview(host.token, changed.body.revision).expect(200)).body;
+    const final = (await submit(host.token, fresh.confirmation_id, 1).expect(200)).body;
+    const race = await Promise.all([submit(host.token, final.confirmation_id, 2), submit(host.token, final.confirmation_id, 2)]);
+    expect(race.map(result => result.status).sort()).toEqual([201, 409]);
+    const order = (await group(guest.token)).body.order;
+    expect(order.items).toHaveLength(1);
+    expect(order.items[0].quantity).toBe(9);
+    expect(order.total).toBe(9 * 343);
+    expect(await db.order.count({ where: { groupId: created.body.id } })).toBe(1);
+    await post("/api/orders/" + order.order_id + "/cancel", guest.token).expect(404);
+    for (const member of [host, guest]) {
+      const inbox = await request(server).get("/api/notifications").set(auth(member.token)).expect(200);
+      expect(inbox.body.notifications).toContainEqual(expect.objectContaining({ groupId: created.body.id, type: "PLACED" }));
+    }
+  });
   it("registers and logs out a cookie account, then authenticates a new login", async () => {
     const agent = request.agent(server);
     const email = `integration-${crypto.randomUUID()}@example.test`;

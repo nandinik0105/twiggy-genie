@@ -11,3 +11,9 @@
 The database stores identities, carts, preview revisions and delivery events. The model helps decide what to search or add. Backend safety checks authorize every cart mutation and checkout. Genie submits placement only after the user consents to the applicable stage.
 
 For the product walkthrough, also use the Explore search field to choose an actual dish by keyboard. After the checkout and cancellation, open the notification bell and mark the delivery notifications as read. With a configured sender, demonstrate password recovery using an inbox you control.
+
+## Group-order walkthrough
+
+Use two browser profiles and accounts in the same delivery city. On the host account, open **Group orders**, choose an open restaurant, and create an invite. Open the link with the guest account, join, and add an eligible dish. Watch the host tab update automatically, then add another dish on the host side. Preview the total and edit a quantity on the guest side to show the old preview is stale. Request a fresh preview and confirm as host. Both accounts can follow the simulated delivery events. For a total above ₹2,000, show that placement waits for the second approval.
+
+After hours, open Explore with **Include closed** to show the verified catalogue and its closed labels. Switch to **Open now** for the ordering view. Choose an open restaurant for a positive checkout demonstration.

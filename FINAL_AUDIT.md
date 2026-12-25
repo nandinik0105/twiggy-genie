@@ -28,11 +28,11 @@ The initial baseline was Git commit `8bd38be` with the earlier competition audit
 | Voice and speech-to-text | PARTIALLY COMPLETE | PARTIALLY COMPLETE | Editable transcript, recording indicators, localized controls and manual submission. Actual microphone verification remains open. |
 | Text-to-speech | PARTIALLY COMPLETE | PARTIALLY COMPLETE | Browser speech synthesis toggle. Actual audio output on public HTTPS remains open. |
 | Hinglish ordering | PARTIALLY COMPLETE | PARTIALLY COMPLETE | Prior live high-value Hinglish checkout and new deterministic safety tests. The full requested supplemental dialogue suite remains open. |
-| Group order creation | MISSING | MISSING | No group models or routes. |
-| Group invitations | MISSING | MISSING | Depends on authenticated group membership. |
-| Shared group cart | MISSING | MISSING | Individual carts are independent. |
-| Participant-specific guardrails | MISSING | MISSING | Depends on group membership and item ownership. |
-| Host-only group checkout | MISSING | MISSING | Individual checkout remains available. |
+| Group order creation | MISSING | COMPLETE | Signed-in hosts create a one-restaurant group in their delivery city. |
+| Group invitations | MISSING | COMPLETE | Hashed 24-hour links with authenticated joining, regeneration and revocation. |
+| Shared group cart | MISSING | COMPLETE | Member-owned lines and revision-aware browser synchronization. |
+| Participant-specific guardrails | MISSING | COMPLETE | Saved participant restrictions and shared rules are revalidated before placement. |
+| Host-only group checkout | MISSING | COMPLETE | Host-bound revision and profile checks, single placement, and second approval above ₹2,000. |
 | Meal-period suggestions | PARTIALLY COMPLETE | COMPLETE | Five Asia/Kolkata periods and eligible dishes ranked by meal, profile and memory. |
 | Weather suggestions | MISSING | COMPLETE | Live public Open-Meteo reading for Bengaluru, with timeout, data validation, attribution and fallback coverage. |
 | Forgot Password page | MISSING | COMPLETE | Sign-in link, email form, reset form, invalid and success states. |
@@ -64,6 +64,6 @@ Targeted token, public API and browser checks cover the website, secure account 
 
 The latest measured full run attempted all 40 official intents and passed 37 with zero detected violations. It used a controlled daytime clock on isolated PostgreSQL with real Gemini and authenticated MCP. See the [report](evals/results/official-2026-12-25T18-30-24-456Z-714abfc2.md) for the three failures and measured provider metrics.
 
-The corrected live deployment passed the subsequent public Gemini streaming and authenticated MCP smoke. Production password-reset email and group-order functionality remain outside the completed scope. Voice controls ship, and physical microphone and audible synthesis checks remain open. Free-tier uptime and provider service are subject to the hosting and model quotas.
+The corrected live deployment passed the subsequent public Gemini streaming and authenticated MCP smoke. Production password-reset delivery requires provider configuration. Voice controls ship, and physical microphone and audible synthesis checks remain open. Free-tier uptime and provider service are subject to the hosting and model quotas.
 
 The [targeted recheck](evals/results/recheck-2026-12-25T18-42-10-628Z-259e475a.md) returned the three expected failures without an agent error or constraint violation. A separate ₹2,744 high-value scenario created zero orders after the first approval and exactly one after the second.

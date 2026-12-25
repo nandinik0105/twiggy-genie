@@ -75,3 +75,7 @@ Free Render web services can sleep and cold-start. Render's free PostgreSQL expi
 For production recovery email, add a domain you control to Resend and publish its DNS records. After Resend shows the domain as verified, create a sending API key and add it as sensitive Production variable `RESEND_API_KEY`. Set `PASSWORD_RESET_FROM` to a sender on the verified domain, for example `Twiggy Genie <no-reply@your-domain>`. Redeploy. Test delivery with an account whose mailbox you control. `PASSWORD_RESET_TTL_MINUTES` defaults to 15. The production app uses the exact configured HTTPS origin in links. [Resend email API](https://resend.com/features/email-api).
 
 The competition demo uses the free non-commercial Open-Meteo feed. Set `WEATHER_ENABLED=false` to disable it without affecting ordering. Readiness reports whether recovery and weather are configured. Live delivery and provider reachability are checked separately. [Open-Meteo API terms](https://open-meteo.com/en/terms).
+
+## Group order rollout
+
+Apply the checked-in Prisma migration `20261226000300_group_orders` before deploying the group-order application. This migration adds group, membership, line item and confirmation tables and permits orders to reference a group. A database constraint requires exactly one checkout source per order. To roll back after groups have placed orders, use a build that supports the group checkout source and retains the group migration.

@@ -20,6 +20,10 @@ import { modelConfigured, modelStatus } from "./llm.js";
 import { authorizeMcp, handleMcp, tools } from "./mcp.js";
 import { listNotifications, markNotificationsRead } from "./notifications.js";
 import { recommendations } from "./recommendations.js";
+import {
+  createGroup, editGroup, getGroup, groupApprove, groupCreate, groupEdit, groupInvitation, groupJoin, groupMenu, groupPreview,
+  groupSettings, joinGroup, listGroups, placeGroup, previewGroup, refreshGuestDeliveries, removeGroupMember, updateGroup
+} from "./groups.js";
 import { searchSuggestions } from "./suggestions.js";
 
 function limiter(limit: number, windowMs = 15 * 60000) {
@@ -189,6 +193,52 @@ export function createApp({ mcpEndpoint }: { mcpEndpoint?: URL } = {}) {
     }))).slice(search.offset, search.offset + search.limit) });
   }));
   app.get("/api/cart", signed(async (_req, res, user) => res.json({ ...await readCart(user.id), account_id: user.id })));
+  app.get("/api/groups", signed(async (_req, res, user) => res.json({ groups: await listGroups(user.id) })));
+  app.post("/api/groups", limiter(60), signed(async (req, res, user) => {
+    requireJson(req);
+    res.status(201).json(await createGroup(user.id, groupCreate.parse(req.body)));
+  }));
+  app.post("/api/groups/join", limiter(60), signed(async (req, res, user) => {
+    requireJson(req);
+    res.json(await joinGroup(user.id, groupJoin.parse(req.body).token));
+  }));
+  app.get("/api/groups/:groupId", signed(async (req, res, user) => res.json(await getGroup(user.id, String(req.params.groupId)))));
+  app.get("/api/groups/:groupId/menu", signed(async (req, res, user) => res.json({ dishes: await groupMenu(user.id, String(req.params.groupId)) })));
+  app.patch("/api/groups/:groupId", signed(async (req, res, user) => {
+    requireJson(req);
+    await updateGroup(user.id, String(req.params.groupId), groupSettings.parse(req.body).budget);
+    res.status(204).end();
+  }));
+  app.post("/api/groups/:groupId/close", signed(async (req, res, user) => {
+    requireJson(req);
+    await updateGroup(user.id, String(req.params.groupId));
+    res.status(204).end();
+  }));
+  app.post("/api/groups/:groupId/invitation", signed(async (req, res, user) => {
+    requireJson(req);
+    res.json(await groupInvitation(user.id, String(req.params.groupId)));
+  }));
+  app.delete("/api/groups/:groupId/invitation", signed(async (req, res, user) => {
+    await groupInvitation(user.id, String(req.params.groupId), true);
+    res.status(204).end();
+  }));
+  app.delete("/api/groups/:groupId/members/:memberId", signed(async (req, res, user) => {
+    await removeGroupMember(user.id, String(req.params.groupId), String(req.params.memberId));
+    res.status(204).end();
+  }));
+  app.patch("/api/groups/:groupId/items", signed(async (req, res, user) => {
+    requireJson(req);
+    res.json(await editGroup(user.id, String(req.params.groupId), groupEdit.parse(req.body)));
+  }));
+  app.post("/api/groups/:groupId/preview", signed(async (req, res, user) => {
+    requireJson(req);
+    res.json(await previewGroup(user.id, String(req.params.groupId), groupPreview.parse(req.body).revision));
+  }));
+  app.post("/api/groups/:groupId/checkout", signed(async (req, res, user) => {
+    requireJson(req);
+    const result = await placeGroup(user.id, String(req.params.groupId), groupApprove.parse(req.body));
+    res.status("order" in result ? 201 : 200).json(result);
+  }));
   app.patch("/api/cart", signed(async (req, res, user) => { requireJson(req); res.json(await editCart(user.id, editInput.parse(req.body))); }));
   app.post("/api/cart/preview", signed(async (req, res, user) => {
     requireJson(req);
@@ -206,7 +256,7 @@ export function createApp({ mcpEndpoint }: { mcpEndpoint?: URL } = {}) {
   }));
   app.get("/api/orders/:id", signed(async (req, res, user) => res.json(await readOrder(user.id, String(req.params.id)))));
   app.get("/api/notifications", signed(async (_req, res, user) => {
-    await listOrders(user.id, 0, true);
+    await Promise.all([listOrders(user.id, 0, true), refreshGuestDeliveries(user.id)]);
     res.json(await listNotifications(user.id));
   }));
   app.patch("/api/notifications", signed(async (req, res, user) => {

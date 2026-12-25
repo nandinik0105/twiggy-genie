@@ -3,7 +3,7 @@ import { Bell, Check, Package } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api, messageFor } from "./api.js";
 
-type Item = { id: string; orderId: string; title: string; message: string; createdAt: string; readAt: string | null };
+type Item = { id: string; orderId: string; groupId?: string; title: string; message: string; createdAt: string; readAt: string | null };
 type Inbox = { notifications: Item[]; unread: number };
 
 export function Notifications() {
@@ -75,7 +75,8 @@ export function Notifications() {
       {inbox?.notifications.length === 0 && <p>Notifications will appear here when you place a simulated order.</p>}
       {inbox?.notifications.map(item => <article key={item.id} className={item.readAt ? "" : "notification-unread"}>
         <Package size={17} aria-hidden="true" />
-        <div><Link to={"/orders/" + item.orderId} onClick={() => { setOpen(false); if (!item.readAt) void mark(item.id); }}>{item.title}</Link>
+        <div><Link to={item.groupId ? "/groups/" + item.groupId : "/orders/" + item.orderId}
+          onClick={() => { setOpen(false); if (!item.readAt) void mark(item.id); }}>{item.title}</Link>
           <small>{item.message}</small><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
         </div>
         {!item.readAt && <button type="button" className="icon" aria-label={"Mark " + item.title + " as read"} disabled={busy}

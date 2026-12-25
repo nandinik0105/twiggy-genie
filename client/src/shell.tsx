@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, BadgeCheck, ChevronRight, Clock3, Code2, Compass, Menu, MessageCircle, Package, Pause, Play, Plus, ShoppingBag, Sparkles, UserRound, Utensils, X } from "lucide-react";
+import { ArrowRight, BadgeCheck, ChevronRight, Clock3, Code2, Compass, Menu, MessageCircle, Package, Pause, Play, Plus, ShoppingBag, Sparkles, UserRound, UsersRound, Utensils, X } from "lucide-react";
 import { api, messageFor, statusLabel } from "./api.js";
 import { useStore } from "./state.js";
 import { Notifications } from "./notifications.js";
@@ -122,7 +122,7 @@ export function Shell() {
     return () => { current = false; window.removeEventListener("twiggy:chats", refresh); };
   }, [owner]);
   const nav = [[MessageCircle, "/genie", "Genie chat"], [Compass, "/explore", "Explore restaurants"], [Package, "/orders", "Order history"],
-    [UserRound, "/profile", "Profile & preferences"], [Code2, "/integration", "MCP integration"]] as const;
+    [UsersRound, "/groups", "Group orders"], [UserRound, "/profile", "Profile & preferences"], [Code2, "/integration", "MCP integration"]] as const;
   const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
   return <div className="app-shell">
     <a className="skip" href="#main">Skip to content</a>

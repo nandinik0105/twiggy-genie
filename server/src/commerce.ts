@@ -63,7 +63,7 @@ export async function profileFor(tx: Prisma.TransactionClient, userId: string) {
   if (!profile) throw new AppError("PROFILE_REQUIRED", "Set your delivery profile first.", 409);
   return profile;
 }
-function showDish(dish: Dish, delivery: number) {
+export function showDish(dish: Dish, delivery: number) {
   return {
     dish_id: dish.id, name: dish.name, diet: dish.diet, jain_friendly: dish.jainFriendly, allergens: dish.allergens,
     allergens_known: dish.allergensKnown, spice_level: dish.spiceLevel, price: dish.pricePaise / 100,
@@ -110,7 +110,7 @@ export async function discover(userId: string, input: z.output<typeof filters>, 
       matching_dishes: restaurantId ? matches.slice(input.offset, input.offset + input.limit) : matches.slice(0, takePerRestaurant)
     }];
   });
-  return restaurantId ? results : results.slice(input.offset, input.offset + input.limit);
+  return restaurantId ? results : results.sort((a, b) => Number(b.open_now) - Number(a.open_now)).slice(input.offset, input.offset + input.limit);
 }
 
 async function cartFor(tx: Prisma.TransactionClient, userId: string) {
@@ -255,6 +255,24 @@ function showOrder(order: OrderRow): OrderView {
       diet: item.diet, jain_friendly: item.jainFriendly, allergens: item.allergens, allergens_known: item.allergensKnown }))
   };
 }
+export async function writeOrder(tx: Prisma.TransactionClient, input: {
+  userId: string; restaurant: Restaurant; profile: Profile; items: { dish: Dish; quantity: number }[];
+  subtotalPaise: number; feePaise: number; delivery: number; now: Date;
+  source: { confirmationHash: string } | { groupId: string };
+}) {
+  const { userId, restaurant, profile, items, subtotalPaise, feePaise, delivery, now, source } = input;
+  const order = await tx.order.create({ data: {
+    ...source, userId, restaurantId: restaurant.id, restaurantName: restaurant.name, cuisine: restaurant.cuisine,
+    subtotalPaise, feePaise, totalPaise: subtotalPaise + feePaise,
+    address: profile.address, city: profile.city, etaMinutes: delivery, simulationSpeed: config.ORDER_SIMULATION_SPEED, placedAt: now,
+    items: { create: items.map(({ dish, quantity }) => ({ dishId: dish.id, name: dish.name, pricePaise: dish.pricePaise,
+      quantity, diet: dish.diet, jainFriendly: dish.jainFriendly, allergens: dish.allergens,
+      allergensKnown: dish.allergensKnown, spiceLevel: dish.spiceLevel })) },
+    events: { create: { status: "PLACED", at: now } }
+  }, include: orderDetails });
+  await recordOrderEvents(tx, order, [{ status: "PLACED", at: now }]);
+  return showOrder(order);
+}
 export async function placeOrder(userId: string, confirmation: string, expectedAgentStage?: number) {
   return transaction(async tx => {
     const hash = digest(confirmation);
@@ -277,18 +295,11 @@ export async function placeOrder(userId: string, confirmation: string, expectedA
       return { code: "HIGH_VALUE_CONFIRMATION_REQUIRED" as const, ...await createConfirmation(tx, profile, cart, 2),
         total: cart.total, instructions: "Show the full total and obtain a second explicit approval before calling place_order with this new ID." };
     }
-    const order = await tx.order.create({ data: {
-      userId, restaurantId: row.restaurant.id, restaurantName: row.restaurant.name, cuisine: row.restaurant.cuisine,
-      confirmationHash: hash, subtotalPaise: paise(cart.subtotal), feePaise: paise(cart.fees), totalPaise: cart.total_paise,
-      address: profile.address, city: profile.city, etaMinutes: delivery, simulationSpeed: config.ORDER_SIMULATION_SPEED, placedAt: now,
-      items: { create: row.items.map(({ dish, quantity }) => ({ dishId: dish.id, name: dish.name, pricePaise: dish.pricePaise,
-        quantity, diet: dish.diet, jainFriendly: dish.jainFriendly, allergens: dish.allergens, allergensKnown: dish.allergensKnown, spiceLevel: dish.spiceLevel })) },
-      events: { create: { status: "PLACED", at: now } }
-    }, include: orderDetails });
-    await recordOrderEvents(tx, order, [{ status: "PLACED", at: now }]);
+    const order = await writeOrder(tx, { userId, restaurant: row.restaurant, profile, items: row.items,
+      subtotalPaise: paise(cart.subtotal), feePaise: paise(cart.fees), delivery, now, source: { confirmationHash: hash } });
     await tx.cartItem.deleteMany({ where: { cartId: cart.cart_id } });
     await tx.cart.update({ where: { id: cart.cart_id }, data: { restaurantId: null, constraints: {}, revision: { increment: 1 } } });
-    return showOrder(order);
+    return order;
   });
 }
 const stages = [["ACCEPTED", 0.06], ["PREPARING", 0.18], ["OUT_FOR_DELIVERY", 0.65], ["DELIVERED", 1]] as const;
@@ -309,6 +320,10 @@ export async function readOrder(userId: string, orderId: string) {
   return transaction(async tx => showOrder(await advance(tx, requireValue(await tx.order.findFirst({
     where: { id: orderId, userId }, include: orderDetails
   }), "Order"))));
+}
+export async function readGroupDelivery(tx: Prisma.TransactionClient, groupId: string) {
+  const order = await tx.order.findUnique({ where: { groupId }, include: orderDetails });
+  return order ? showOrder(await advance(tx, order)) : null;
 }
 export async function listOrders(userId: string, offset = 0, activeOnly = false, yesterday = false) {
   return transaction(async tx => {

@@ -15,7 +15,7 @@
     { "source": "/health", "destination": "/api/handler" },
     { "source": "/live", "destination": "/api/handler" },
     { "source": "/ready", "destination": "/api/handler" },
-    { "source": "/:page(login|signup|forgot-password|reset-password|onboarding|cart|integration|evaluations|profile)", "destination": "/index.html" },
-    { "source": "/:page(genie|explore|orders)/:path*", "destination": "/index.html" }
+    { "source": "/:page(login|signup|forgot-password|reset-password|onboarding|cart|integration|evaluations|profile|group-invite)", "destination": "/index.html" },
+    { "source": "/:page(genie|explore|orders|groups)/:path*", "destination": "/index.html" }
   ]
 }

@@ -7,11 +7,14 @@ const titles: Record<OrderStatus, string> = {
   OUT_FOR_DELIVERY: "Your order is out for delivery", DELIVERED: "Your order was delivered", CANCELLED: "Your order was cancelled"
 };
 
-export async function recordOrderEvents(tx: Prisma.TransactionClient, order: { id: string; userId: string; restaurantName: string },
+export async function recordOrderEvents(tx: Prisma.TransactionClient, order: { id: string; userId: string; restaurantName: string; groupId: string | null },
   events: { status: OrderStatus; at: Date }[]) {
+  const recipients = order.groupId ? await tx.groupMember.findMany({
+    where: { groupId: order.groupId }, select: { userId: true }
+  }) : [{ userId: order.userId }];
   await tx.notification.createMany({
-    data: events.map(({ status, at }) => ({ userId: order.userId, orderId: order.id, type: status, title: titles[status],
-      message: "Simulated delivery · " + order.restaurantName, createdAt: at })),
+    data: recipients.flatMap(({ userId }) => events.map(({ status, at }) => ({ userId, orderId: order.id, type: status, title: titles[status],
+      message: (order.groupId ? "Simulated group delivery · " : "Simulated delivery · ") + order.restaurantName, createdAt: at }))),
     skipDuplicates: true
   });
 }
@@ -19,9 +22,10 @@ export async function recordOrderEvents(tx: Prisma.TransactionClient, order: { i
 export async function listNotifications(userId: string) {
   return transaction(async tx => {
     const notifications = await tx.notification.findMany({ where: { userId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: 30, select: { id: true, orderId: true, type: true, title: true, message: true, createdAt: true, readAt: true } });
+      take: 30, select: { id: true, orderId: true, type: true, title: true, message: true, createdAt: true, readAt: true,
+        order: { select: { groupId: true } } } });
     const unread = await tx.notification.count({ where: { userId, readAt: null } });
-    return { notifications, unread };
+    return { notifications: notifications.map(({ order, ...entry }) => ({ ...entry, ...(order.groupId ? { groupId: order.groupId } : {}) })), unread };
   });
 }
 

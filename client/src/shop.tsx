@@ -54,14 +54,27 @@ export function RestaurantCard({ restaurant, compact = false }: { restaurant: Re
 }
 export function Explore() {
   const { user, cart } = useStore();
+  const draftEdit = useCartEdit();
   const navigate = useNavigate();
   const form = useRef<HTMLFormElement>(null);
-  const [filterDraft, setFilterDraft] = useState("");
+  const [filterDraft, setFilterDraft] = useState("open_now=false");
   const [formVersion, setFormVersion] = useState(0);
   const [rows, setRows] = useState<Restaurant[]>();
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
-  const [params, setParams] = useState("");
+  const [params, setParams] = useState("open_now=false");
+  const draft = cart?.constraints;
+  const restrictions = draft ? [
+    draft.max_budget !== undefined && money(draft.max_budget) + " maximum",
+    draft.max_eta !== undefined && draft.max_eta + " min maximum",
+    draft.diet && statusLabel(draft.diet),
+    draft.jain_friendly && "Jain-friendly",
+    draft.nonveg_only && "Non-vegetarian dishes",
+    draft.exclude_allergens?.length && "Excludes " + draft.exclude_allergens.join(", "),
+    draft.min_spice !== undefined && "Minimum spice " + draft.min_spice,
+    draft.max_spice !== undefined && "Maximum spice " + draft.max_spice,
+    draft.allergen_clarification_required && "Allergen clarification needed"
+  ].filter(Boolean).join(" · ") : "";
   useEffect(() => {
     let current = true;
     const query = new URLSearchParams(params);
@@ -89,6 +102,12 @@ export function Explore() {
     <p>Discover dishes that fit your saved dietary, allergy and budget settings.</p></div>
     {user?.profile && <p className="panel">Delivery profile · {statusLabel(user.profile.diet)} · {money(user.profile.budgetPaise / 100)} budget
       {user.profile.allergens.length > 0 && ` · Excludes ${user.profile.allergens.join(", ")}`}</p>}
+    {restrictions && <div className="panel group-panel">
+      <p>Current order request · {restrictions}</p>
+      {cart?.items.length === 0 && <button type="button" className="button secondary" disabled={draftEdit.busy}
+        onClick={() => void draftEdit.edit({ operation: "clear" })}>Clear request filters</button>}
+      <Notice>{draftEdit.error}</Notice>
+    </div>}
     <form ref={form} className="filters panel" onSubmit={search} onChange={event => {
       const next = searchParams(event.currentTarget);
       next.delete("query");
@@ -120,7 +139,7 @@ export function Explore() {
       <label>Min price (₹)<input type="number" name="min_price" min=".01" step=".01" placeholder="Any" /></label>
       <label>Max price (₹)<input type="number" name="max_price" min="1" placeholder="Any" /></label>
       <label>Max delivery (min)<input type="number" name="max_eta" min="1" max="180" placeholder="Any" /></label>
-      <label>Availability<select name="open_now"><option value="true">Open now</option><option value="false">Include closed</option></select></label>
+      <label>Availability<select name="open_now"><option value="false">Include closed</option><option value="true">Open now</option></select></label>
       <label>Cuisine<input name="cuisine" placeholder="Any cuisine" /></label>
       <label>Minimum rating<input type="number" name="min_rating" min="0" max="5" step=".1" placeholder="Any" /></label>
       <label>Diet<select name="diet"><option value="">Saved profile</option><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option></select></label>
@@ -128,12 +147,23 @@ export function Explore() {
       <label>Maximum spice<input type="number" name="max_spice" min="0" max="5" placeholder="Any" /></label>
       <button className="button"><Search size={17} /> Search</button>
       <button type="reset" className="button secondary" onClick={() => {
-        setFormVersion(version => version + 1); setFilterDraft(""); setPage(0); setParams("");
+        setFormVersion(version => version + 1); setFilterDraft("open_now=false"); setPage(0); setParams("open_now=false");
       }}>Clear all filters</button>
     </form>
     <Notice>{error}</Notice>{!rows && !error && <Spinner />}
     {rows && (rows.length ? <div className="restaurant-grid">{rows.map(restaurant => <RestaurantCard restaurant={restaurant} key={restaurant.restaurant_id} />)}</div>
-      : <div className="empty panel"><Search /><h2>No matching restaurants</h2><p>Try another dish or adjust your filters.</p></div>)}
+      : <div className="empty panel"><Search /><h2>No matching restaurants</h2>
+        {new URLSearchParams(params).get("open_now") === "true" ? <>
+          <p>No open restaurants match your filters.</p>
+          <button type="button" className="button secondary" onClick={() => {
+            const availability = form.current?.elements.namedItem("open_now");
+            if (availability instanceof HTMLSelectElement) availability.value = "false";
+            const next = new URLSearchParams(params); next.set("open_now", "false");
+            const draft = searchParams(form.current); draft.delete("query");
+            setFilterDraft(draft.toString()); setPage(0); setParams(next.toString());
+          }}>Include closed restaurants</button>
+        </> : <p>Try another dish or adjust your filters. Your saved preferences and active cart limits still apply.</p>}
+      </div>)}
     {rows && (page > 0 || rows.length === 9) && <div className="pagination">
       <button className="button secondary" disabled={!page} onClick={() => setPage(page - 1)}><ArrowLeft size={16} /> Previous</button>
       <span>Page {page + 1}</span><button className="button secondary" disabled={rows.length < 9} onClick={() => setPage(page + 1)}>Next <ArrowRight size={16} /></button></div>}

@@ -41,6 +41,8 @@ model User {
   confirmations Confirmation[]
   chats        Chat[]
   toolRuns     ToolRun[]
+  hostedGroups GroupOrder[] @relation("GroupHost")
+  groupMemberships GroupMember[]
 }
 model Profile {
   userId       String @id
@@ -94,6 +96,7 @@ model Restaurant {
   dishes      Dish[]
   carts       Cart[]
   orders      Order[]
+  groups      GroupOrder[]
   @@index([city, cuisine])
 }
 model Dish {
@@ -110,6 +113,7 @@ model Dish {
   prepMinutes  Int
   rating       Float
   cartItems    CartItem[]
+  groupItems   GroupItem[]
   @@index([restaurantId, diet, pricePaise])
 }
 model Cart {
@@ -154,7 +158,8 @@ model Order {
   restaurantId     String
   restaurantName   String
   cuisine          String
-  confirmationHash String @unique
+  confirmationHash String? @unique
+  groupId          String? @unique
   status           OrderStatus @default(PLACED)
   subtotalPaise    Int
   feePaise         Int
@@ -169,13 +174,67 @@ model Order {
   cancelReason     String?
   user             User @relation(fields: [userId], references: [id], onDelete: Cascade)
   restaurant       Restaurant @relation(fields: [restaurantId], references: [id])
-  confirmation     Confirmation @relation(fields: [confirmationHash], references: [hash])
+  confirmation     Confirmation? @relation(fields: [confirmationHash], references: [hash], onDelete: Restrict)
+  group            GroupOrder? @relation(fields: [groupId], references: [id], onDelete: Cascade)
   items            OrderItem[]
   events           OrderEvent[]
   notifications    Notification[]
   trackingChats    Chat[]
   @@index([userId, placedAt])
   @@index([status])
+}
+model GroupOrder {
+  id              String   @id @default(cuid())
+  name            String
+  hostId          String
+  restaurantId    String
+  city            String
+  budgetPaise     Int
+  restrictions    Json     @default("{}")
+  revision        Int      @default(0)
+  inviteHash      String?  @unique
+  inviteExpiresAt DateTime?
+  closedAt        DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  host            User @relation("GroupHost", fields: [hostId], references: [id], onDelete: Cascade)
+  restaurant      Restaurant @relation(fields: [restaurantId], references: [id])
+  members         GroupMember[]
+  confirmations   GroupConfirmation[]
+  order           Order?
+  @@index([hostId, createdAt])
+}
+
+model GroupMember {
+  groupId  String
+  userId   String
+  joinedAt DateTime @default(now())
+  group    GroupOrder @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items    GroupItem[]
+  @@id([groupId, userId])
+  @@index([userId, groupId])
+}
+
+model GroupItem {
+  groupId   String
+  userId    String
+  dishId    String
+  quantity  Int
+  member    GroupMember @relation(fields: [groupId, userId], references: [groupId, userId], onDelete: Cascade)
+  dish      Dish @relation(fields: [dishId], references: [id])
+  @@id([groupId, userId, dishId])
+}
+
+model GroupConfirmation {
+  hash      String @id
+  groupId   String
+  snapshot  String
+  stage     Int
+  expiresAt DateTime
+  usedAt    DateTime?
+  group     GroupOrder @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  @@index([groupId, expiresAt])
 }
 model OrderItem {
   orderId     String

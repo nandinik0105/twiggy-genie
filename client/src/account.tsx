@@ -5,14 +5,17 @@ import type { Profile } from "@prisma/client";
 import { api, ApiError, messageFor } from "./api.js";
 import { Brand, foodPhoto, Notice, Spinner } from "./shell.js";
 import { useStore, type User } from "./state.js";
+import { hasPendingGroupInvite } from "./group-invite.js";
 
 export function Account({ signup }: { signup: boolean }) {
   const { user, setUser } = useStore();
-  const navigate = useNavigate();
   const location = useLocation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (user) return <Navigate replace to={user.profile ? "/genie" : "/onboarding"} />;
+  const from = location.state?.from;
+  const next = typeof from === "string" && /^\/(?![/\\])/.test(from) ? from :
+    hasPendingGroupInvite() ? "/group-invite" : "/genie";
+  if (user) return <Navigate replace to={user.profile ? next : "/onboarding"} />;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -20,8 +23,6 @@ export function Account({ signup }: { signup: boolean }) {
     try {
       const account = await api<User>(`/api/auth/${signup ? "register" : "login"}`, "POST", values);
       setUser(account);
-      const next = location.state?.from;
-      navigate(account.profile ? typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/genie" : "/onboarding", { replace: true });
     } catch (reason) { setError(messageFor(reason)); }
     finally { setBusy(false); }
   }
@@ -33,7 +34,8 @@ export function Account({ signup }: { signup: boolean }) {
     <label>Password<input name="password" type="password" required minLength={10} maxLength={72} autoComplete={signup ? "new-password" : "current-password"} /></label>
     {!signup && <Link className="text-link" to="/forgot-password">Forgot password?</Link>}
     <Notice>{error}</Notice><button className="button" disabled={busy}>{busy ? "Please wait…" : signup ? "Create account" : "Log in"} <ArrowRight size={17} /></button>
-    <p>{signup ? "Already have an account?" : "New to Twiggy Genie?"} <Link className="text-link" to={signup ? "/login" : "/signup"}>{signup ? "Log in" : "Sign up"}</Link></p>
+    <p>{signup ? "Already have an account?" : "New to Twiggy Genie?"} <Link className="text-link" to={signup ? "/login" : "/signup"}
+      state={location.state}>{signup ? "Log in" : "Sign up"}</Link></p>
   </form></div><div className="account-photo"><img src={foodPhoto} alt="" /><span>Competition demo · Simulated delivery</span></div></main>;
 }
 export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
@@ -111,7 +113,7 @@ export function Preferences({ onboarding = false }: { onboarding?: boolean }) {
         spice_level: fields.get("spice") === "" ? undefined : Number(fields.get("spice")), memory_enabled: fields.has("memory")
       });
       setUser({ ...user, profile: next });
-      if (onboarding) navigate("/genie");
+      if (onboarding) navigate(hasPendingGroupInvite() ? "/group-invite" : "/genie");
       else setNotice("Preferences saved.");
     } catch (reason) { setError(messageFor(reason)); }
     finally { setBusy(false); }

@@ -159,3 +159,11 @@ The real-model run was started before the readiness commit and used a dirty tree
 The public smoke passed after the timeout fix. On [the corrected Vercel deployment](https://vercel.com/nandinik0105s-projects/twiggy-genie/SinFxwp63CJxvHzKtgfeSTMrHTuJ), real Gemini streamed a response and successfully used authenticated catalogue discovery over MCP. The cart remained empty as requested. The public endpoint checks and browser results are tracked independently from the isolated 40-intent run.
 
 The [post-fix recheck of 5, 15 and 29](../evals/results/recheck-2026-12-25T18-42-10-628Z-259e475a.md) completed without agent errors or safety violations. All three remained failures under the official expectations. Separately, the patched isolated app used real Gemini and the official MCP SDK to quote ₹2,744, create zero orders on the first approval, create one on “Haan, order kar do,” track it without an ID, and cancel it. The correction commit also passed GitHub Actions. [CI run](https://github.com/nandinik0105/twiggy-genie/actions/runs/51830561980).
+
+## Group-order and Explore follow-up
+
+The group feature ships as a signed-in web workflow. It stores expiring invite hashes, participant-owned items, and checkout quotes separately from individual carts. Guests can join, update their own items, and track the resulting simulated delivery. Only the host can review and confirm. Saved profiles and shared diet, allergen, budget, delivery-time and restaurant-hours checks run again at checkout. Concurrent submissions cannot place two orders for the same group.
+
+All 103 isolated automated tests passed. Four desktop and mobile Playwright flows passed, including two signed-in accounts, invitation sign-in, live updates, a stale preview after a guest edit and successful host checkout.
+
+The Pune production check returned all 20 restaurants with closed restaurants included and zero with Open now selected. Neon still contained the exact 500 Pune dishes. Explore now includes closed restaurants by default, keeps their order controls disabled and exposes temporary cart filters that affect discovery.
