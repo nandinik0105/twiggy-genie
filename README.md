@@ -144,3 +144,9 @@ Explore has keyboard-accessible autocomplete for actual restaurants, dishes and 
 Genie ranks eligible dishes for five Asia/Kolkata meal periods. Optional Open-Meteo weather uses the delivery city and falls back when the feed is unavailable. Password recovery uses Resend and requires a verified sender domain with Production variables. See [deployment setup](docs/DEPLOYMENT.md).
 
 [Explore autocomplete screenshot](docs/screenshots/explore.png) · [Genie workspace screenshot](docs/screenshots/genie.png) · [Mobile homepage screenshot](docs/screenshots/mobile.png).
+
+## Latest measured official run
+
+Gemini 3.5 Flash-Lite passed **37 of 40 official intents (92.5%)** with zero detected constraint violations. The run made 115 provider requests and averaged 2.13 MCP tool calls per intent. Mean latency was 14.41 seconds, P50 was 12.90 seconds and P95 was 25.32 seconds. The provider reported 530,787 input tokens and 11,715 output tokens. Those observed tokens correspond to a $0.188524 standard paid list-price estimate. Complete usage and actual charges were unavailable. [Full report](evals/results/official-2026-12-25T18-30-24-456Z-714abfc2.md) · [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite).
+
+This full run used real Gemini, real authenticated MCP, untouched official fixtures and isolated PostgreSQL with an Asia/Kolkata daytime test clock. It started before the release commit with code changes in the working tree. The previous 36/40 public result remains the measured production benchmark. Intent 5 conflicted with the saved budget. Intents 15 and 29 requested an exact dish absent in their selected cities.

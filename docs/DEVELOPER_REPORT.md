@@ -139,3 +139,23 @@ Codex implemented the application, generated the landing image, and performed th
 See the [completion matrix](../FINAL_AUDIT.md), [dataset verification](../DATASET_VERIFICATION.md) and [competition contract audit](COMPETITION_AUDIT.md). The isolated suite ran 99 Vitest tests with zero skips. Both desktop and mobile Playwright flows passed, including catalogue autocomplete, actual simulated checkout, cancellation, notifications and account switching. The production dependency audit reported zero current advisories.
 
 The three additive migrations extend the existing database for single-use password reset credentials, persistent delivery notifications and order tracking inside a conversation. The recovery integration test uses a simulated email provider. Production delivery requires the protected Resend configuration in the deployment runbook.
+
+## Verified public release
+
+The initial readiness release was published to [GitHub](https://github.com/nandinik0105/twiggy-genie/commit/9f4808bc7fa3bed3a6523d17159323659f56f3a9) and [Vercel](https://vercel.com/nandinik0105s-projects/twiggy-genie/HYWmHst3d6zKZG9yeLUxhw9VoviH). GitHub Actions passed on that revision. [CI run](https://github.com/nandinik0105/twiggy-genie/actions/runs/51829757126).
+
+Public Chrome verified signup, login, secure cookies, logout, profile persistence, catalogue browsing, menu navigation and live search suggestions. The official MCP SDK negotiated authenticated Streamable HTTP, listed the required schemas and invoked all eight required tools. The closed-restaurant checkout test correctly rejected the cart mutation. Invalid and anonymous bearer requests returned HTTP 401. Successful public simulated checkout and high-value approvals were recorded previously, and the current release's corresponding positive paths passed against isolated PostgreSQL.
+
+A first public conversational smoke test timed out after five successful empty catalogue searches. Vercel runtime logs showed the delegated authenticated MCP calls succeeding. The follow-up caps repeated verified empty searches and has a real MCP integration regression. The local and historical production evaluation scores remain separate from the public smoke.
+
+The public weather endpoint returned a current Bengaluru reading with observation time and temperature. The notifications endpoint returned an isolated empty inbox for a fresh evaluation account. Public password reset delivery remains disabled until Resend sender configuration is supplied. No production data was reseeded or deleted.
+
+### Official evaluation after the product update
+
+The [December 25 full evaluation](../evals/results/official-2026-12-25T18-30-24-456Z-714abfc2.md) scored **37/40 (92.5%)**, with zero detected constraint violations, 115 provider requests, 2.13 mean MCP tool calls, 14.41 s mean latency, 12.90 s P50 and 25.32 s P95. Measured usage was 530,787 input and 11,715 output tokens. At $0.30 and $2.50 per million respectively, the observed paid-list-price estimate was $0.188524. Full aggregate usage and actual billing were unavailable. [Google pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite).
+
+The real-model run was started before the readiness commit and used a dirty tree with a controlled daytime application clock against the unchanged official catalogue. Intent 5’s expected high-value preview conflicts with its saved budget. Intents 15 and 29 requested chicken biryani in cities where the exact dish is missing. Intent 15 also hit the pre-fix agent step limit. The fresh public smoke and any targeted rechecks are separate evidence.
+
+The public smoke passed after the timeout fix. On [the corrected Vercel deployment](https://vercel.com/nandinik0105s-projects/twiggy-genie/SinFxwp63CJxvHzKtgfeSTMrHTuJ), real Gemini streamed a response and successfully used authenticated catalogue discovery over MCP. The cart remained empty as requested. The public endpoint checks and browser results are tracked independently from the isolated 40-intent run.
+
+The [post-fix recheck of 5, 15 and 29](../evals/results/recheck-2026-12-25T18-42-10-628Z-259e475a.md) completed without agent errors or safety violations. All three remained failures under the official expectations. Separately, the patched isolated app used real Gemini and the official MCP SDK to quote ₹2,744, create zero orders on the first approval, create one on “Haan, order kar do,” track it without an ID, and cancel it. The correction commit also passed GitHub Actions. [CI run](https://github.com/nandinik0105/twiggy-genie/actions/runs/51830561980).

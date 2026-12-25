@@ -55,3 +55,15 @@ The initial baseline was Git commit `8bd38be` with the earlier competition audit
 | Documentation | PARTIALLY COMPLETE | COMPLETE | README, architecture, deployment notes, database audit, developer report and demo walkthrough. |
 
 The three additive migrations for reset credentials, notifications and conversation tracking were verified with Prisma on the isolated database, then applied atomically to production Neon with the same migration checksums. Versioned evaluation evidence and commit history are preserved.
+
+## Release verification and scope
+
+The production database ran the additive `20261226000000_password_reset`, `20261226000100_order_notifications` and `20261226000200_chat_tracking` migrations. The Neon connector applied the same SQL and recorded the verified Prisma checksums in the same transaction. There was no catalogue rewrite.
+
+Targeted token, public API and browser checks cover the website, secure account sessions, catalogue navigation, fresh evaluation accounts, official SDK discovery and invocation, closed-restaurant rejection, suggestions, notifications and actual weather. The new release did not place a live simulated order during the overnight smoke. The isolated desktop and mobile test flows placed and cancelled orders, and historical public checkout evidence is preserved in the developer report.
+
+The latest measured full run attempted all 40 official intents and passed 37 with zero detected violations. It used a controlled daytime clock on isolated PostgreSQL with real Gemini and authenticated MCP. See the [report](evals/results/official-2026-12-25T18-30-24-456Z-714abfc2.md) for the three failures and measured provider metrics.
+
+The corrected live deployment passed the subsequent public Gemini streaming and authenticated MCP smoke. Production password-reset email and group-order functionality remain outside the completed scope. Voice controls ship, and physical microphone and audible synthesis checks remain open. Free-tier uptime and provider service are subject to the hosting and model quotas.
+
+The [targeted recheck](evals/results/recheck-2026-12-25T18-42-10-628Z-259e475a.md) returned the three expected failures without an agent error or constraint violation. A separate ₹2,744 high-value scenario created zero orders after the first approval and exactly one after the second.

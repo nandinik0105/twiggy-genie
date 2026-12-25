@@ -58,6 +58,7 @@ export function Integration() {
 type Report = {
   status: string; message?: string; tested?: number; passed?: number; failed?: number; constraint_violations?: number;
   model?: string; provider?: string; at?: string; commit?: string; report_id?: string; selected_intents?: number[];
+  environment?: string; market_clock?: string; working_tree_clean?: boolean; model_requests?: number | null;
   success_rate?: number; average_tool_calls?: number; average_latency_ms?: number; p50_latency_ms?: number; p95_latency_ms?: number;
   prompt_tokens?: number | null; completion_tokens?: number | null; estimated_cost_usd?: number | null; observed_token_list_price_usd?: number | null;
   tasks?: { id: number; passed: boolean; reasons: string[]; category?: string }[];
@@ -71,19 +72,23 @@ export function Evaluations() {
     <main className="page-width narrow"><div className="page-heading"><span className="eyebrow">Official competition intents</span><h1>Evaluation results</h1>
       <p>The official suite evaluates real Genie turns and checks outcomes against actual cart, tool and order state.</p></div>
       <Notice>{error}</Notice>{!report && !error && <Spinner />}
-      {report && <section className="panel doc-section"><h2>{report.status === "completed" ? "Latest live run" : "Run status"}</h2><p>{report.message}</p>
+      {report && <section className="panel doc-section"><h2>{report.status === "completed" ? "Latest full run" : "Run status"}</h2><p>{report.message}</p>
         {typeof report.tested === "number" && <dl className="report-metrics">
           <div><dt>Tested</dt><dd>{report.tested}</dd></div><div><dt>Passed</dt><dd>{report.passed ?? "—"}</dd></div>
           <div><dt>Failed</dt><dd>{report.failed ?? "—"}</dd></div><div><dt>Constraint violations</dt><dd>{report.constraint_violations ?? "—"}</dd></div>
         </dl>}
-        {typeof report.success_rate === "number" && <p><b>Success rate {Math.round(report.success_rate * 100)}%</b>{" "}
+        {typeof report.success_rate === "number" && <p><b>Success rate {new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 1 }).format(report.success_rate)}</b>{" "}
           <meter min={0} max={1} value={report.success_rate} aria-label="Official task success rate" /></p>}
         {report.model && <p>{report.provider && `${report.provider} · `}{report.model} · {report.at} {report.commit && `· ${report.commit.slice(0, 7)}`}</p>}
+        {report.environment && <p>{report.environment.startsWith("https://") ? "Hosted evaluation" : "Isolated local evaluation"}
+          {report.market_clock && ` · ${report.market_clock}`}
+          {report.working_tree_clean === false && " · Working tree had changes"}</p>}
         <dl className="report-metrics">
           <div><dt>Tools per intent</dt><dd>{report.average_tool_calls?.toFixed(2) ?? "—"}</dd></div>
           <div><dt>Mean latency</dt><dd>{report.average_latency_ms === undefined ? "—" : `${(report.average_latency_ms / 1000).toFixed(2)} s`}</dd></div>
           <div><dt>P50 latency</dt><dd>{report.p50_latency_ms === undefined ? "—" : `${(report.p50_latency_ms / 1000).toFixed(2)} s`}</dd></div>
           <div><dt>P95 latency</dt><dd>{report.p95_latency_ms === undefined ? "—" : `${(report.p95_latency_ms / 1000).toFixed(2)} s`}</dd></div>
+          {typeof report.model_requests === "number" && <div><dt>Model requests</dt><dd>{report.model_requests}</dd></div>}
         </dl>
         <p>Reported token usage · {report.prompt_tokens?.toLocaleString() ?? "unavailable"} input · {report.completion_tokens?.toLocaleString() ?? "unavailable"} output</p>
         <p>Estimated standard list price · {typeof report.estimated_cost_usd === "number" ? `$${report.estimated_cost_usd.toFixed(4)}` :
@@ -93,7 +98,7 @@ export function Evaluations() {
         {report.runs?.some(run => run.report_id !== report.report_id) && <section>
           <h3>Run history</h3>
           {report.runs.filter(run => !run.selected_intents && run.report_id !== report.report_id).map(run => <p key={run.report_id}>
-            {run.model} · {run.passed}/{run.tested} · {run.at}</p>)}
+            {run.model} · {run.passed}/{run.tested} · {run.at}{run.environment && (run.environment.startsWith("https://") ? " · Hosted" : " · Local")}</p>)}
           <h3>Targeted rechecks</h3>
           {report.runs.filter(run => run.selected_intents).map(run => <p key={run.report_id}>
             Intents {run.selected_intents?.join(", ")} · {run.passed}/{run.tested} · {run.at}</p>)}
