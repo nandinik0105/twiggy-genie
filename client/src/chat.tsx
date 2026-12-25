@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Activity, ArrowRight, Check, ChevronDown, Clock3, Compass, Flame, Leaf, Mic, MicOff, Send, ShieldCheck, ShoppingBag, Sparkles, Volume2, X } from "lucide-react";
+import { Activity, ArrowRight, Check, ChevronDown, Clock3, Compass, Flame, Leaf, Mic, MicOff, Send, ShieldCheck, ShoppingBag, Utensils, Volume2, X } from "lucide-react";
 import type { OrderView } from "../../server/src/commerce.js";
 import type { Trace } from "../../server/src/agent.js";
 import { api, messageFor, money, readStream } from "./api.js";
@@ -190,7 +190,7 @@ export function Chat() {
   const visibleOrder = active?.order_id === order?.order_id ? active : order ?? active;
   return <div className="genie-layout">
     <section className="chat-panel" aria-label="Genie conversation">
-      <div className="chat-heading"><span className="genie-icon"><Sparkles size={19} /></span><div><h2>Genie</h2><small>Food ordering assistant</small></div>
+      <div className="chat-heading"><span className="genie-icon" aria-hidden="true"><Utensils size={19} strokeWidth={2.5} /></span><div><h2>Genie</h2><small>Food ordering assistant</small></div>
         <select aria-label="Voice language" value={voiceLanguage} onChange={event => setVoiceLanguage(event.target.value)}>
           <option value="en-IN">English</option><option value="hi-IN">Hindi</option>
         </select>
@@ -200,7 +200,7 @@ export function Chat() {
       <div className="conversation" role="log" aria-label="Conversation">
         {id && !chat && !error && <Spinner />}
         {!id && !chat && <div className="chat-welcome">
-          <span className="welcome-icon"><Sparkles size={32} /></span><span className="eyebrow">Your table, your rules</span>
+          <span className="welcome-icon" aria-hidden="true"><Utensils size={32} strokeWidth={2.5} /></span><span className="eyebrow">Your table, your rules</span>
           <h1>What sounds good,<br />{user?.name.split(" ")[0]}?</h1>
           <p>Tell Genie what you’re craving, how much you want to spend and when you’d like it.</p>
           <div className="suggestions">{suggestions.map(({ icon: Icon, title, text }) =>
