@@ -142,3 +142,5 @@ The catalogue is matched against the competition archive and production Neon fie
 Explore has keyboard-accessible autocomplete for actual restaurants, dishes and cuisines. Genie preserves firm request-specific spice constraints and recognizes additional approval and Hinglish allergy phrases. The delivery timeline appears in the relevant conversation, and the notification bell shows persisted simulated order activity.
 
 Genie ranks eligible dishes for five Asia/Kolkata meal periods. Optional Open-Meteo weather uses the delivery city and falls back when the feed is unavailable. Password recovery uses Resend and requires a verified sender domain with Production variables. See [deployment setup](docs/DEPLOYMENT.md).
+
+[Explore autocomplete screenshot](docs/screenshots/explore.png) · [Genie workspace screenshot](docs/screenshots/genie.png) · [Mobile homepage screenshot](docs/screenshots/mobile.png).

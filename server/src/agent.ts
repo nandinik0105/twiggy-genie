@@ -237,6 +237,7 @@ export async function chatTurn(
       let finished = false;
       let checkedCatalogue = false;
       let foundCatalogueMatch = false;
+      let emptyCatalogueResponses = 0;
       for (let step = 0; step < 6; step++) {
         let published = false;
         const modelTools = step === 5 ? [] : available;
@@ -313,16 +314,20 @@ export async function chatTurn(
               const listing = z.object({ restaurants: z.array(restaurantSchema).optional(), restaurant: restaurantSchema.optional() }).parse(result.data);
               const matches = listing.restaurants ?? (listing.restaurant ? [listing.restaurant] : []);
               checkedCatalogue = true;
-              foundCatalogueMatch ||= matches.some(restaurant => restaurant.matching_dishes.length > 0);
+              if (matches.some(restaurant => restaurant.matching_dishes.length > 0)) foundCatalogueMatch = true;
+              else emptyCatalogueResponses++;
               send({ type: "catalogue", data: result.data });
             }
           }
           messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
         }
+        if (emptyCatalogueResponses >= 3 && !foundCatalogueMatch && !candidate &&
+            expectedRevision === cart.revision && !cart.items.length) break;
       }
       signal.throwIfAborted();
-      if (!content.trim() && checkedCatalogue && !foundCatalogueMatch && !candidate && !(await readCart(userId)).items.length) {
-        publish("No matching dishes fit the current request. Your safety, budget, and delivery limits still apply. Would you like to try a different dish or cuisine?");
+      if ((emptyCatalogueResponses >= 3 || !content.trim()) && checkedCatalogue && !foundCatalogueMatch && !candidate &&
+          !(await readCart(userId)).items.length) {
+        publish((content.trim() ? "\n\n" : "") + "No matching dishes fit the current request. Your safety, budget, and delivery limits still apply. Would you like to try a different dish or cuisine?");
       }
       if (!finished && !content.trim()) throw new AppError("AGENT_STEP_LIMIT", "Genie reached its action limit. Try narrowing your request.", 503);
       if (!content.trim()) throw new AppError("MODEL_EMPTY_RESPONSE", "The model returned no response. Try again.", 503);

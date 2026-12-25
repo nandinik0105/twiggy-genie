@@ -34,14 +34,14 @@ The initial baseline was Git commit `8bd38be` with the earlier competition audit
 | Participant-specific guardrails | MISSING | MISSING | Depends on group membership and item ownership. |
 | Host-only group checkout | MISSING | MISSING | Individual checkout remains available. |
 | Meal-period suggestions | PARTIALLY COMPLETE | COMPLETE | Five Asia/Kolkata periods and eligible dishes ranked by meal, profile and memory. |
-| Weather suggestions | MISSING | PARTIALLY COMPLETE | Open-Meteo integration, timeout, data validation, attribution and fallback. See live verification for current provider reachability. |
+| Weather suggestions | MISSING | COMPLETE | Live public Open-Meteo reading for Bengaluru, with timeout, data validation, attribution and fallback coverage. |
 | Forgot Password page | MISSING | COMPLETE | Sign-in link, email form, reset form, invalid and success states. |
 | Secure reset email | MISSING | BLOCKED | Mock-provider integration tests cover envelope, expired and replayed links, concurrent reset, password change and session revocation. Production requires a verified sender domain and protected Resend settings. |
 | Notification bell | MISSING | COMPLETE | Responsive app header and persistent order notifications. |
 | Unread count | MISSING | COMPLETE | Authenticated polling with persisted individual and bulk read state. |
 | Live status notifications | MISSING | COMPLETE | Actual lifecycle events are written with their notifications. New orders verified. |
 | Notification history | MISSING | COMPLETE | Stores notifications generated after the migration. |
-| Catalogue autocomplete | MISSING | PARTIALLY COMPLETE | Debounced database-backed results, stale response cancellation, keyboard control and typo tolerance. Per-user recent searches remain open. |
+| Catalogue autocomplete | MISSING | COMPLETE | Debounced database-backed results, stale response cancellation, keyboard navigation, typo tolerance and account-scoped recent searches for the browser session. |
 | Restaurant suggestions | MISSING | COMPLETE | Profile- and filter-aware ranked matches link to the original restaurant. |
 | Dish suggestions | MISSING | COMPLETE | Official IDs and exact paise prices. Selecting a suggestion filters discovery. |
 | Cuisine suggestions | MISSING | COMPLETE | Uses cuisines from eligible actual restaurants and applies the selected filter. |
@@ -54,4 +54,4 @@ The initial baseline was Git commit `8bd38be` with the earlier competition audit
 | Desktop and mobile | COMPLETE | COMPLETE | Playwright passed each viewport against the updated app and an isolated daytime clock. |
 | Documentation | PARTIALLY COMPLETE | COMPLETE | README, architecture, deployment notes, database audit, developer report and demo walkthrough. |
 
-The competition's own requirements take priority over the optional expansion. Historical tests, evaluations, screenshots and commits are preserved. The diff contains three additive migrations for reset credentials, notifications and conversation tracking.
+The three additive migrations for reset credentials, notifications and conversation tracking were verified with Prisma on the isolated database, then applied atomically to production Neon with the same migration checksums. Versioned evaluation evidence and commit history are preserved.

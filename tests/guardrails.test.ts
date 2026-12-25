@@ -75,6 +75,13 @@ it("preserves allergy, budget and ETA limits across ordering clauses", () => {
   expect(parsed.limits).toMatchObject({ diet: "veg", exclude_allergens: ["peanut"], max_budget: 250, max_eta: 20 });
   expect(requestIntent("I normally avoid peanuts, but order something under ₹300.").limits.exclude_allergens).toEqual(["peanut"]);
   expect(requestIntent("Order food under 20 minutes.").limits).toMatchObject({ max_eta: 20, max_budget: undefined });
+  expect(requestIntent("No meat and no milk, no more than ₹250.")).toMatchObject({
+    clarification: undefined, limits: { diet: "veg", exclude_allergens: ["dairy"], max_budget: 250 }
+  });
+  expect(requestIntent("No more than ₹250 and no peanuts.").limits).toMatchObject({
+    exclude_allergens: ["peanut"], max_budget: 250
+  });
+  expect(requestIntent("No " + Array(30).fill("peanuts").join(", ")).limits.exclude_allergens).toEqual(["peanut"]);
 });
 
 it.each(["Order food under ₹0.", "Order food under ₹-20.", "Order food under ₹200.123.",

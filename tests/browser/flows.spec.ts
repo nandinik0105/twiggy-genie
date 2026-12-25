@@ -26,6 +26,9 @@ test("onboarding, checkout, tracking, memory and account switching", async ({ pa
   await search.press("Enter");
   await expect(page).toHaveURL(/\/explore\/R001/);
   await page.getByRole("link", { name: "Explore restaurants" }).last().click();
+  await search.focus();
+  await expect(page.getByRole("option", { name: "Chaat Hub 1", exact: true })).toBeVisible();
+  await search.press("Escape");
   await page.getByLabel("Availability").selectOption("false");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(page.getByRole("link", { name: "See menu" }).first()).toBeVisible();

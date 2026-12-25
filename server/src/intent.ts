@@ -40,10 +40,9 @@ export function requestIntent(text: string) {
   const addAllergens = (list: string) => mentions.push(...list.split(/\s*(?:,|\/|\band\b|\bor\b|\baur\b|और|या)\s*/i)
     .map(value => value.trim().replace(/^(?:no|without|avoid)\s+/i, ""))
     .filter(value => value && !/^(?:non[- ]?veg(?:etarian)?|meat)$/i.test(value)));
-  const clauses = text.matchAll(/\b(no|without|avoid|allergic to|allergens?\s*:|allergen clarification\s*:|i meant(?: the)? allerg(?:en|y)\s*:)\s+(?:any\s+)?([^.!?;]+)/gi);
-  for (const [, marker, clause] of clauses) {
-    const list = clause.split(/,\s*(?=(?:i|please|today|under|within|can|order|show)\b)|\s+(?:(?:but|lekin|magar)\b|under\s+₹?\d|within\s+\d|and\s+(?:make|keep|deliver|show)|ke saath|please\b)/i)[0];
-    if (marker.toLowerCase() === "no" && /^(?:spice|spicy|meat|non[- ]?veg|delivery|more|preference)\b/i.test(list)) continue;
+  const clauses = text.matchAll(/\b(?:no(?!\s+(?:spice|spicy|delivery|more than|preference)\b)|without|avoid|allergic to|allergens?\s*:|allergen clarification\s*:|i meant(?: the)? allerg(?:en|y)\s*:)\s+(?:any\s+)?([^.!?;]+)/gi);
+  for (const [, clause] of clauses) {
+    const list = clause.split(/,\s*(?=(?:i|please|today|under|within|can|order|show|no more than)\b)|\s+(?:(?:but|lekin|magar)\b|under\s+₹?\d|within\s+\d|and\s+(?:make|keep|deliver|show|no more than)|ke saath|please\b)/i)[0];
     addAllergens(list);
   }
   for (const [, list] of text.matchAll(/(?:^|[.!?;]\s*|\bbut\s+|\blekin\s+)(?:mujhe\s+|मुझे\s+)?([^.!?;]+?)\s+(?:se\s+allergy\b|से\s+एलर्जी)/gi)) {
@@ -56,7 +55,7 @@ export function requestIntent(text: string) {
   const unknownAllergen = normalized.some(value => !normalizeAllergen(value)) ||
     ((/\ballerg(?:ic|y|ies|en)\b/i.test(text) || text.includes("एलर्जी")) && normalized.length === 0 &&
       !/\b(?:my|saved|profile) allergies\b/i.test(text));
-  const excluded = allergens.parse(normalized.filter(value => normalizeAllergen(value)));
+  const excluded = allergens.parse([...new Set(normalized.flatMap(value => normalizeAllergen(value) ?? []))]);
   const high = /(?:minimum|at least)\s+(?:spice\s*(?:level\s*)?)?([0-5])\s*(?:\/\s*5|spice|(?=$|[.,]))/i.exec(current) ??
     /spice(?: level)?\s+(?:minimum|at least)\s+([0-5])/i.exec(current);
   const low = /(?:maximum|at most|no more than)\s+(?:spice\s*(?:level\s*)?)?([0-5])\s*(?:\/\s*5|spice|(?=$|[.,]))/i.exec(current) ??

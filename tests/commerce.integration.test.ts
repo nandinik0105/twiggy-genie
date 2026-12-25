@@ -391,7 +391,7 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
       config.LLM_MODEL = oldModel;
     }
   });
-  it("returns a safe no-match when repeated real MCP searches exhaust the agent's steps", async () => {
+  it("stops repeated empty MCP searches before exhausting the provider turn budget", async () => {
     const { token, userId } = await evaluation({ budget: 400 });
     const originalFetch = globalThis.fetch;
     const oldKey = config.LLM_API_KEY;
@@ -414,6 +414,7 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
       expect(response.text).toContain('"restaurants":[]');
       expect(response.text).toContain("No matching dishes fit the current request");
       expect(response.text).toContain('"type":"done"');
+      expect(step).toBe(3);
       expect(response.text).not.toContain('"type":"error"');
       expect(await db.order.count({ where: { userId } })).toBe(0);
     } finally {

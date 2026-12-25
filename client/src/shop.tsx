@@ -6,7 +6,7 @@ import type { CartView, OrderView, dishSchema, restaurantSchema, previewSchema, 
 import { api, messageFor, money, statusLabel } from "./api.js";
 import { Notice, Spinner } from "./shell.js";
 import { useStore, useTracking } from "./state.js";
-import { CatalogueSearch } from "./catalogue-search.js";
+import { CatalogueSearch, rememberSearch } from "./catalogue-search.js";
 
 export type Dish = z.output<typeof dishSchema>;
 export type Restaurant = z.output<typeof restaurantSchema>;
@@ -81,7 +81,9 @@ export function Explore() {
   }
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setPage(0); setParams(searchParams(event.currentTarget).toString());
+    const values = searchParams(event.currentTarget);
+    rememberSearch(user?.id ?? "", values.get("query") ?? "");
+    setPage(0); setParams(values.toString());
   }
   return <section className="page-width"><div className="page-heading"><span className="eyebrow">{user?.profile?.city}</span><h1>Explore restaurants</h1>
     <p>Discover dishes that fit your saved dietary, allergy and budget settings.</p></div>
@@ -92,9 +94,16 @@ export function Explore() {
       next.delete("query");
       setFilterDraft(next.toString());
     }}>
-      <CatalogueSearch key={formVersion} filters={filterDraft} identity={JSON.stringify([user?.id, user?.profile?.revision, cart?.revision])}
+      <CatalogueSearch key={(user?.id ?? "") + ":" + formVersion} owner={user?.id ?? ""} filters={filterDraft}
+        identity={JSON.stringify([user?.id, user?.profile?.revision, cart?.revision])}
         choose={option => {
           const next = searchParams(form.current);
+          rememberSearch(user?.id ?? "", typeof option === "string" ? option : option.name);
+          if (typeof option === "string") {
+            next.set("query", option);
+            setPage(0); setParams(next.toString());
+            return;
+          }
           next.delete("query");
           if (option.type === "restaurant") {
             navigate("/explore/" + encodeURIComponent(option.restaurant_id) + "?" + next);
