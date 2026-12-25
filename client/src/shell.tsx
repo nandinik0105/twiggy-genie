@@ -1,10 +1,58 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, BadgeCheck, Clock3, Code2, Compass, Menu, MessageCircle, Package, Plus, ShoppingBag, Sparkles, UserRound, Utensils, X } from "lucide-react";
+import { ArrowRight, BadgeCheck, ChevronRight, Clock3, Code2, Compass, Menu, MessageCircle, Package, Pause, Play, Plus, ShoppingBag, Sparkles, UserRound, Utensils, X } from "lucide-react";
 import { api, messageFor, statusLabel } from "./api.js";
 import { useStore } from "./state.js";
 
 export const foodPhoto = "/images/paneer-bowl.png";
+const heroPhotos = [
+  { src: "/images/paneer-bowl-hero.webp", name: "Paneer tikka bowl", alt: "Paneer tikka and basmati rice with chutney and lime" },
+  { src: "/images/masala-dosa-hero.webp", name: "Masala dosa", alt: "Crisp masala dosa with coconut chutney and sambar" },
+  { src: "/images/chole-bhature-hero.webp", name: "Chole bhature", alt: "Golden bhature with chickpea curry, sliced onion and lime" }
+];
+const reducedMotion = "(prefers-reduced-motion: reduce)";
+const photoInterval = 10_000;
+
+function HeroPhotos() {
+  const [active, setActive] = useState(0);
+  const [playing, setPlaying] = useState(() => !window.matchMedia(reducedMotion).matches);
+
+  useEffect(() => {
+    const preference = window.matchMedia(reducedMotion);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setPlaying(false);
+    };
+    preference.addEventListener("change", onChange);
+    return () => preference.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setActive((active + 1) % heroPhotos.length);
+    }, photoInterval);
+    return () => window.clearInterval(timer);
+  }, [active, playing]);
+
+  return <>
+    <div className="hero-gallery">
+      {heroPhotos.map((photo, index) => <img key={photo.src} src={photo.src}
+        className={index === active ? "active" : undefined}
+        alt={index === active ? photo.alt : ""} aria-hidden={index !== active}
+        loading={index === 0 ? "eager" : "lazy"} fetchPriority={index === 0 ? "high" : "low"} />)}
+    </div>
+    <div className="hero-photo-controls">
+      <span className="photo-tag" aria-live={playing ? "off" : "polite"}>{heroPhotos[active].name} · Illustrative photo</span>
+      <button type="button" className="hero-photo-button" aria-label={playing ? "Pause food photos" : "Play food photos"}
+        onClick={() => setPlaying(value => !value)}>
+        {playing ? <Pause size={15} /> : <Play size={15} />}
+      </button>
+      <button type="button" className="hero-photo-button" aria-label="Next food photo"
+        onClick={() => setActive(index => (index + 1) % heroPhotos.length)}><ChevronRight size={18} /></button>
+    </div>
+  </>;
+}
+
 export function Brand() {
   return <Link to="/" className="brand"><span><Utensils size={18} strokeWidth={2.5} /></span>Twiggy <b>Genie</b></Link>;
 }
@@ -29,7 +77,7 @@ export function Landing() {
         <p>Find a dish you’ll love. Tell Genie what you’re craving and it’ll check your diet, allergies and budget before you order.</p>
         <div className="hero-actions"><Link className="button gold" to={target}>Start a conversation <ArrowRight size={18} /></Link>
         <Link className="hero-link" to="/explore">Explore restaurants</Link></div>
-      </div><img src={foodPhoto} alt="Illustrative paneer and basmati bowl with chutney and lime" /><span className="photo-tag">Paneer tikka bowl · Illustrative photo</span></section>
+      </div><HeroPhotos /></section>
       <div className="trust-row">
         <div><span><BadgeCheck /></span><div><b>Your preferences come first</b><p>Diet, allergens and budget checked on every cart.</p></div></div>
         <div><span><Clock3 /></span><div><b>Know when it’ll arrive</b><p>See the full estimate before you approve.</p></div></div>
