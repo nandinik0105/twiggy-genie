@@ -62,7 +62,7 @@ function requestContents(messages: ModelMessage[]) {
 
 export async function geminiTurn(
   apiKey: string, model: string, messages: ModelMessage[], tools: ModelTool[], signal: AbortSignal,
-  text: (value: string) => void
+  text: (value: string) => void, onRequest?: () => void
 ) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
   const body = JSON.stringify({
@@ -77,6 +77,7 @@ export async function geminiTurn(
   });
   const send = async () => {
     await pace(signal);
+    onRequest?.();
     return fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body, signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]) });
   };

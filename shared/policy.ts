@@ -13,7 +13,9 @@ export const aliases: Record<string, string> = {
   tree_nut: "tree_nut", tree_nuts: "tree_nut", cashew: "tree_nut", cashews: "tree_nut",
   almond: "tree_nut", almonds: "tree_nut", walnut: "tree_nut", walnuts: "tree_nut",
   shellfish: "shellfish", prawn: "shellfish", prawns: "shellfish", shrimp: "shellfish",
-  fish: "fish", sesame: "sesame", mustard: "mustard", nuts: "nuts"
+  fish: "fish", sesame: "sesame", mustard: "mustard", nuts: "nuts",
+  moongfali: "peanut", mungfali: "peanut", "मूंगफली": "peanut", "मूँगफली": "peanut",
+  doodh: "dairy", dudh: "dairy", "दूध": "dairy", kaju: "tree_nut", "काजू": "tree_nut"
 };
 export function normalizeAllergen(value: string) {
   const key = value.trim().toLowerCase().replace(/[ -]+/g, "_");
@@ -63,6 +65,9 @@ export const filters = constraints.extend({
   cuisine: z.string().trim().min(1).max(60).optional(),
   city: z.string().trim().min(1).max(60).optional(),
   max_price: rupees.optional(),
+  min_price: rupees.optional(),
+  restaurant_name: z.string().trim().min(1).max(100).optional(),
+  dish_name: z.string().trim().min(1).max(100).optional(),
   min_rating: z.number().min(0).max(5).optional(),
   spice_level: z.number().int().min(0).max(5).optional(),
   servings: z.number().int().min(1).max(50).optional().describe("Servings included in the total budget"),

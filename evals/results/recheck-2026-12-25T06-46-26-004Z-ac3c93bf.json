@@ -1,0 +1,83 @@
+{
+  "run_id": "recheck-2026-12-25T06-46-26-004Z-ac3c93bf",
+  "environment": "http://127.0.0.1:3011",
+  "working_tree_clean": false,
+  "status": "completed",
+  "official_intents": 40,
+  "tested": 3,
+  "passed": 3,
+  "failed": 0,
+  "success_rate": 1,
+  "constraint_violations": 0,
+  "constraint_violation_rate": 0,
+  "average_tool_calls": 3.3333333333333335,
+  "average_latency_ms": 27702,
+  "p50_latency_ms": 31131,
+  "p95_latency_ms": 51887,
+  "prompt_tokens": 47953,
+  "completion_tokens": 1192,
+  "tasks_with_token_usage": 3,
+  "token_usage_complete": true,
+  "estimated_cost_usd": 0.017366,
+  "observed_token_list_price_usd": 0.017366,
+  "pricing_basis": "Standard paid uncached text list price including thinking tokens. Actual billing tier and cache discounts are not inferred.",
+  "pricing_source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite",
+  "model": "gemini-3.5-flash-lite",
+  "provider": "gemini",
+  "gemini_request_interval_ms": 4250,
+  "at": "2026-12-25T06:46:26.004Z",
+  "commit": "af7443a28608f55042b274b508649a4cef4fd4f7",
+  "verified_catalogue_limits": [
+    15,
+    29
+  ],
+  "selected_intents": [
+    1,
+    6,
+    7
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 51887,
+      "tool_calls": 5,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 26998,
+        "completion_tokens": 911
+      }
+    },
+    {
+      "id": 6,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 88,
+      "tool_calls": 1,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      }
+    },
+    {
+      "id": 7,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 31131,
+      "tool_calls": 4,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 20955,
+        "completion_tokens": 281
+      }
+    }
+  ]
+}

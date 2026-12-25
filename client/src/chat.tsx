@@ -3,14 +3,15 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { Activity, ArrowRight, Check, ChevronDown, Clock3, Compass, Flame, Leaf, Mic, MicOff, Send, ShieldCheck, ShoppingBag, Utensils, Volume2, X } from "lucide-react";
 import type { OrderView } from "../../server/src/commerce.js";
 import type { Trace } from "../../server/src/agent.js";
-import { api, messageFor, money, readStream } from "./api.js";
+import { api, messageFor, money, readStream, statusLabel } from "./api.js";
 import { Notice, Spinner } from "./shell.js";
 import { CartPanel, RestaurantCard, type Restaurant } from "./shop.js";
-import { useStore } from "./state.js";
+import { useStore, useTracking } from "./state.js";
+import { Recommendations } from "./recommendations.js";
 
 type Pending = { stage: number; total: number; expires_at: string; revision: number };
 type ChatMessage = { id: string; role: string; content: string; traces?: Trace[] | null };
-type ChatState = { id: string; title: string; pending: Pending | null; messages: ChatMessage[] };
+type ChatState = { id: string; title: string; pending: Pending | null; messages: ChatMessage[]; last_order_id?: string | null };
 type Event =
   | { type: "text"; text: string }
   | ({ type: "tool" } & Trace)
@@ -187,7 +188,10 @@ export function Chat() {
   function submit(event: FormEvent) { event.preventDefault(); void send(message); }
   const preview = pending && !cartError && cart?.revision === pending.revision && cart.total === pending.total &&
     cart.safety_checks.every(check => check.ok) && !expired && Date.parse(pending.expires_at) > Date.now() ? pending : null;
-  const visibleOrder = active?.order_id === order?.order_id ? active : order ?? active;
+  const orderId = order?.order_id ?? chat?.last_order_id ?? undefined;
+  const orderUpdates = useTracking(orderId, Boolean(orderId && user), user?.id);
+  const visibleOrder = orderUpdates?.find(item => item.order_id === orderId) ??
+    (active?.order_id === orderId ? active : order);
   return <div className="genie-layout">
     <section className="chat-panel" aria-label="Genie conversation">
       <div className="chat-heading"><span className="genie-icon" aria-hidden="true"><Utensils size={19} strokeWidth={2.5} /></span><div><h2>Genie</h2><small>Food ordering assistant</small></div>
@@ -205,6 +209,7 @@ export function Chat() {
           <p>Tell Genie what you’re craving, how much you want to spend and when you’d like it.</p>
           <div className="suggestions">{suggestions.map(({ icon: Icon, title, text }) =>
             <button key={title} onClick={() => { setMessage(text); input.current?.focus(); }}><Icon size={19} /><span>{title}</span><ArrowRight size={15} /></button>)}</div>
+          {user?.profile && <Recommendations key={user.id + ":" + user.profile.revision} />}
         </div>}
         {chat?.messages.map(entry => <div key={entry.id} className={`chat-message ${entry.role}`}>
           <b>{entry.role === "user" ? "You" : "Genie"}</b><div className="message-text">{entry.content}</div>
@@ -212,8 +217,14 @@ export function Chat() {
         {(response || traces.length > 0 || busy) && <div className="chat-message assistant"><b>Genie</b>
           <div className="message-text">{response || (busy ? "Working on your request…" : "")}</div><TraceList traces={traces} /></div>}
         {cards.length > 0 && <div className="chat-cards">{cards.map(restaurant => <RestaurantCard restaurant={restaurant} key={restaurant.restaurant_id} compact />)}</div>}
-        {visibleOrder && <Link className="button secondary" to={`/orders/${visibleOrder.order_id}`}>
-          {visibleOrder.restaurant} · {visibleOrder.status.toLowerCase().replaceAll("_", " ")} <ArrowRight size={16} /></Link>}
+        {visibleOrder && <section className="panel tracking chat-tracking" aria-label="Simulated delivery timeline">
+          <h2>{statusLabel(visibleOrder.status)}</h2><Link className="text-link" to={`/orders/${visibleOrder.order_id}`}>
+            {visibleOrder.restaurant} · Simulated delivery <ArrowRight size={16} /></Link>
+          <ol>{visibleOrder.events.map(event => <li key={event.status}>
+            {statusLabel(event.status)} · <time dateTime={event.at}>{new Date(event.at).toLocaleTimeString("en-IN", {
+              hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}</time>
+          </li>)}</ol>
+        </section>}
         {recentOrders.map(item => <Link key={item.order_id} className="text-link" to={`/orders/${item.order_id}`}>
           {item.restaurant} · {item.status.toLowerCase().replaceAll("_", " ")} · {item.order_id}</Link>)}
         {pending && !preview && <p role="status">{expired ? "This preview expired." : "This preview is out of date."} Ask Genie to preview the current cart.</p>}

@@ -1,11 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check, Clock3, Leaf, Minus, Plus, Search, ShieldCheck, ShoppingBag, Star, Trash2, Utensils, X } from "lucide-react";
 import type { z } from "zod";
 import type { CartView, OrderView, dishSchema, restaurantSchema, previewSchema, stageSchema } from "../../server/src/commerce.js";
 import { api, messageFor, money, statusLabel } from "./api.js";
 import { Notice, Spinner } from "./shell.js";
 import { useStore, useTracking } from "./state.js";
+import { CatalogueSearch } from "./catalogue-search.js";
 
 export type Dish = z.output<typeof dishSchema>;
 export type Restaurant = z.output<typeof restaurantSchema>;
@@ -52,7 +53,11 @@ export function RestaurantCard({ restaurant, compact = false }: { restaurant: Re
   </article>;
 }
 export function Explore() {
-  const { user } = useStore();
+  const { user, cart } = useStore();
+  const navigate = useNavigate();
+  const form = useRef<HTMLFormElement>(null);
+  const [filterDraft, setFilterDraft] = useState("");
+  const [formVersion, setFormVersion] = useState(0);
   const [rows, setRows] = useState<Restaurant[]>();
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
@@ -66,28 +71,56 @@ export function Explore() {
     void api<{ restaurants: Restaurant[] }>(`/api/restaurants?${query}`).then(data => { if (current) setRows(data.restaurants); })
       .catch(reason => { if (current) setError(messageFor(reason)); });
     return () => { current = false; };
-  }, [params, page]);
+  }, [params, page, user?.profile?.revision, cart?.revision]);
+  function searchParams(target: HTMLFormElement | null) {
+    const values = new URLSearchParams();
+    if (target) for (const [key, value] of new FormData(target)) {
+      if (typeof value === "string" && value.trim()) values.set(key, value.trim());
+    }
+    return values;
+  }
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = new URLSearchParams();
-    for (const [key, value] of new FormData(event.currentTarget)) if (typeof value === "string" && value.trim()) values.set(key, value.trim());
-    setPage(0); setParams(values.toString());
+    setPage(0); setParams(searchParams(event.currentTarget).toString());
   }
   return <section className="page-width"><div className="page-heading"><span className="eyebrow">{user?.profile?.city}</span><h1>Explore restaurants</h1>
     <p>Discover dishes that fit your saved dietary, allergy and budget settings.</p></div>
     {user?.profile && <p className="panel">Delivery profile · {statusLabel(user.profile.diet)} · {money(user.profile.budgetPaise / 100)} budget
       {user.profile.allergens.length > 0 && ` · Excludes ${user.profile.allergens.join(", ")}`}</p>}
-    <form className="filters panel" onSubmit={search}>
-      <label>Search<input type="search" name="query" placeholder="Dish, cuisine or restaurant" /></label>
+    <form ref={form} className="filters panel" onSubmit={search} onChange={event => {
+      const next = searchParams(event.currentTarget);
+      next.delete("query");
+      setFilterDraft(next.toString());
+    }}>
+      <CatalogueSearch key={formVersion} filters={filterDraft} identity={JSON.stringify([user?.id, user?.profile?.revision, cart?.revision])}
+        choose={option => {
+          const next = searchParams(form.current);
+          next.delete("query");
+          if (option.type === "restaurant") {
+            navigate("/explore/" + encodeURIComponent(option.restaurant_id) + "?" + next);
+            return;
+          }
+          if (option.type === "dish") next.set("dish_name", option.name);
+          else {
+            const cuisine = form.current?.elements.namedItem("cuisine");
+            if (cuisine instanceof HTMLInputElement) cuisine.value = option.name;
+            next.set("cuisine", option.name);
+          }
+          setPage(0); setParams(next.toString());
+        }} />
+      <label>Min price (₹)<input type="number" name="min_price" min=".01" step=".01" placeholder="Any" /></label>
       <label>Max price (₹)<input type="number" name="max_price" min="1" placeholder="Any" /></label>
       <label>Max delivery (min)<input type="number" name="max_eta" min="1" max="180" placeholder="Any" /></label>
       <label>Availability<select name="open_now"><option value="true">Open now</option><option value="false">Include closed</option></select></label>
       <label>Cuisine<input name="cuisine" placeholder="Any cuisine" /></label>
       <label>Minimum rating<input type="number" name="min_rating" min="0" max="5" step=".1" placeholder="Any" /></label>
       <label>Diet<select name="diet"><option value="">Saved profile</option><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option></select></label>
+      <label>Minimum spice<input type="number" name="min_spice" min="0" max="5" placeholder="Any" /></label>
       <label>Maximum spice<input type="number" name="max_spice" min="0" max="5" placeholder="Any" /></label>
       <button className="button"><Search size={17} /> Search</button>
-      <button type="reset" className="button secondary" onClick={() => { setPage(0); setParams(""); }}>Reset filters</button>
+      <button type="reset" className="button secondary" onClick={() => {
+        setFormVersion(version => version + 1); setFilterDraft(""); setPage(0); setParams("");
+      }}>Clear all filters</button>
     </form>
     <Notice>{error}</Notice>{!rows && !error && <Spinner />}
     {rows && (rows.length ? <div className="restaurant-grid">{rows.map(restaurant => <RestaurantCard restaurant={restaurant} key={restaurant.restaurant_id} />)}</div>
@@ -99,15 +132,19 @@ export function Explore() {
 }
 export function MenuPage() {
   const { id } = useParams();
+  const [filters] = useSearchParams();
+  const query = filters.toString();
   const [restaurant, setRestaurant] = useState<Restaurant>();
   const [error, setError] = useState("");
   useEffect(() => {
     let current = true;
     setRestaurant(undefined); setError("");
-    void api<{ restaurant: Restaurant }>(`/api/restaurants/${id}/menu?limit=30`).then(data => { if (current) setRestaurant(data.restaurant); })
+    const params = new URLSearchParams(query);
+    params.set("limit", "30");
+    void api<{ restaurant: Restaurant }>(`/api/restaurants/${id}/menu?` + params).then(data => { if (current) setRestaurant(data.restaurant); })
       .catch(reason => { if (current) setError(messageFor(reason)); });
     return () => { current = false; };
-  }, [id]);
+  }, [id, query]);
   return <section className="page-width narrow"><Link className="text-link back" to="/explore"><ArrowLeft size={17} /> Explore restaurants</Link>
     <Notice>{error}</Notice>{!restaurant && !error && <Spinner />}
     {restaurant && <><div className="page-heading"><span className="eyebrow">{restaurant.cuisine} · {restaurant.city}</span><h1>{restaurant.name}</h1>

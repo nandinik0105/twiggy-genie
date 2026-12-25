@@ -35,13 +35,14 @@ const deltaSchema = z.object({
   usage: z.object({ prompt_tokens: z.number(), completion_tokens: z.number() }).nullish(),
   error: z.unknown().optional()
 });
-export async function modelTurn(messages: ModelMessage[], tools: ModelTool[], signal: AbortSignal, text: (value: string) => void) {
+export async function modelTurn(messages: ModelMessage[], tools: ModelTool[], signal: AbortSignal, text: (value: string) => void, onRequest?: () => void) {
   if (modelStatus() === "invalid_key") throw new AppError("MODEL_KEY_FORMAT", "The Gemini key has an invalid format. Save the raw API key again.", 503);
   if (!modelConfigured()) throw new AppError("MODEL_UNCONFIGURED", "Genie requires a configured model provider. You can still browse and order from the catalogue.", 503);
   if (config.LLM_PROVIDER === "gemini" &&
       /^(?:gemini-helium|gemini-3\.(?:1|5)-flash-lite)$/.test(config.LLM_MODEL ?? "")) {
-    return geminiTurn(config.LLM_API_KEY!, config.LLM_MODEL!, messages, tools, signal, text);
+    return geminiTurn(config.LLM_API_KEY!, config.LLM_MODEL!, messages, tools, signal, text, onRequest);
   }
+  onRequest?.();
   const response = await fetch(providers[config.LLM_PROVIDER], {
     method: "POST", signal, headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.LLM_API_KEY}` },
     body: JSON.stringify({ model: config.LLM_MODEL, messages, tools: tools.length ? tools : undefined,

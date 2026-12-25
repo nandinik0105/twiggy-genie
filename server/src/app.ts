@@ -7,7 +7,8 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { filters } from "../../shared/policy.js";
-import { authenticate, cities, editProfile, evaluationToken, issueSession, login, logout, register } from "./auth.js";
+import { authenticate, cities, editProfile, evaluationToken, issueSession, login, logout, passwordRecoveryConfigured,
+  register, requestPasswordReset, resetPassword } from "./auth.js";
 import { chatInput, chatTurn, getChat } from "./agent.js";
 import {
   cancelInput, cancelOrder, confirmationInput, discover, editCart, editInput, listOrders,
@@ -17,6 +18,9 @@ import { config, db } from "./config.js";
 import { AppError, failure } from "./errors.js";
 import { modelConfigured, modelStatus } from "./llm.js";
 import { authorizeMcp, handleMcp, tools } from "./mcp.js";
+import { listNotifications, markNotificationsRead } from "./notifications.js";
+import { recommendations } from "./recommendations.js";
+import { searchSuggestions } from "./suggestions.js";
 
 function limiter(limit: number, windowMs = 15 * 60000) {
   return rateLimit({ limit, windowMs, standardHeaders: "draft-8", legacyHeaders: false,
@@ -26,7 +30,7 @@ function query(input: Request["query"]) {
   const data: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
     if (typeof value !== "string") throw new AppError("INVALID_QUERY", "Each filter must have one value.");
-    if (["max_eta", "max_budget", "max_price", "min_rating", "spice_level", "min_spice", "max_spice", "servings", "limit", "offset"].includes(key)) data[key] = Number(value);
+    if (["max_eta", "max_budget", "min_price", "max_price", "min_rating", "spice_level", "min_spice", "max_spice", "servings", "limit", "offset"].includes(key)) data[key] = Number(value);
     else if (key === "jain_friendly" || key === "open_now" || key === "nonveg_only") {
       if (value !== "true" && value !== "false") throw new AppError("INVALID_QUERY", "Boolean filters must be true or false.");
       data[key] = value === "true";
@@ -51,11 +55,12 @@ function requireJson(req: Request) {
 function signed(handler: (req: Request, res: Response, user: Awaited<ReturnType<typeof authenticate>>) => Promise<unknown>) {
   return async (req: Request, res: Response) => handler(req, res, await authenticate(req));
 }
-export function createApp({ inProcessMcp = false } = {}) {
+export function createApp({ mcpEndpoint }: { mcpEndpoint?: URL } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", config.TRUST_PROXY_HOPS);
   const allowedOrigin = new URL(config.APP_BASE_URL).origin;
+  const isMcpPath = (path: string) => /^\/mcp\/?$/i.test(path);
   const requireHttps = allowedOrigin.startsWith("https:");
   if (process.env.NODE_ENV === "production" && !requireHttps) throw new Error("Production APP_BASE_URL must use HTTPS.");
   app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: requireHttps ? [] : null } },
@@ -64,19 +69,27 @@ export function createApp({ inProcessMcp = false } = {}) {
     const requestId = randomUUID();
     const start = performance.now();
     res.set("X-Request-Id", requestId);
-    if (req.path.startsWith("/api/") || req.path === "/mcp") res.set("Cache-Control", "no-store");
+    if (req.path.startsWith("/api/") || isMcpPath(req.path)) res.set("Cache-Control", "no-store");
     res.on("finish", () => {
       if (process.env.NODE_ENV !== "test") console.info(JSON.stringify({ event: "http.request", requestId,
         method: req.method, status: res.statusCode, durationMs: Math.round(performance.now() - start) }));
     });
     const origin = req.get("origin");
-    if (origin && origin !== allowedOrigin && (req.path === "/mcp" || !["GET", "HEAD", "OPTIONS"].includes(req.method))) {
+    if (origin && origin !== allowedOrigin && (isMcpPath(req.path) || !["GET", "HEAD", "OPTIONS"].includes(req.method))) {
       res.status(403).json({ code: "ORIGIN_DENIED", message: "Request origin is not allowed." });
       return;
     }
     next();
   });
-  app.use(express.json({ limit: "64kb" }));
+  const parseJson = express.json({ limit: "64kb" });
+  app.all("/mcp", rateLimit({ windowMs: 15 * 60000, limit: 1500, standardHeaders: "draft-8", legacyHeaders: false,
+    skip: req => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip ?? "") }),
+    authorizeMcp,
+    rateLimit({ windowMs: 15 * 60000, limit: 180, standardHeaders: "draft-8", legacyHeaders: false,
+      keyGenerator: (_req, res) => res.locals.mcpUserId }),
+    parseJson,
+    handleMcp);
+  app.use(parseJson);
   app.get("/live", (_req, res) => res.json({ status: "ok" }));
   app.get("/health", async (_req, res) => {
     try {
@@ -91,7 +104,9 @@ export function createApp({ inProcessMcp = false } = {}) {
       const [restaurants, dishes] = await Promise.all([db.restaurant.count(), db.dish.count()]);
       const ready = restaurants >= 120 && dishes >= 3000;
       res.status(ready ? 200 : 503).json({ status: ready ? "ok" : "catalogue_not_ready",
-        database: "reachable", catalogue: { restaurants, dishes }, ai: modelStatus() });
+        database: "reachable", catalogue: { restaurants, dishes }, ai: modelStatus(),
+        password_recovery: passwordRecoveryConfigured() ? "configured" : "unconfigured",
+        weather: config.WEATHER_ENABLED ? "configured" : "disabled" });
     } catch {
       res.status(503).json({ status: "unavailable", database: "unreachable", ai: modelStatus() });
     }
@@ -126,18 +141,23 @@ export function createApp({ inProcessMcp = false } = {}) {
   const authLimiter = limiter(30);
   app.post("/api/auth/register", authLimiter, async (req, res) => { requireJson(req); res.status(201).json(await register(req.body, res)); });
   app.post("/api/auth/login", authLimiter, async (req, res) => { requireJson(req); res.json(await login(req.body, res)); });
+  app.post("/api/auth/forgot-password", limiter(5), async (req, res) => {
+    requireJson(req);
+    await requestPasswordReset(req.body);
+    res.json({ message: "If an account exists for this email address, a password-reset link will be sent." });
+  });
+  app.post("/api/auth/reset-password", limiter(15), async (req, res) => {
+    requireJson(req);
+    await resetPassword(req.body);
+    res.status(204).end();
+  });
   app.post("/api/auth/logout", async (req, res) => { requireJson(req); await logout(req, res); res.status(204).end(); });
   app.post("/api/eval/token", limiter(120), async (req, res) => { requireJson(req); res.json(await evaluationToken(req.body)); });
-  app.all("/mcp", rateLimit({ windowMs: 15 * 60000, limit: 1500, standardHeaders: "draft-8", legacyHeaders: false,
-    skip: req => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip ?? "") }),
-    authorizeMcp,
-    rateLimit({ windowMs: 15 * 60000, limit: 180, standardHeaders: "draft-8", legacyHeaders: false,
-      keyGenerator: (_req, res) => res.locals.mcpUserId }),
-    handleMcp);
 
   app.get("/api/profile", signed(async (_req, res, user) => res.json(user)));
   app.patch("/api/profile", signed(async (req, res, user) => { requireJson(req); res.json(await editProfile(user.id, req.body)); }));
   app.get("/api/memory", signed(async (_req, res, user) => res.json(await orderPreferences(user.id))));
+  app.get("/api/recommendations", signed(async (_req, res, user) => res.json(await recommendations(user.id))));
   app.delete("/api/memory", signed(async (_req, res, user) => {
     await db.profile.updateMany({ where: { userId: user.id }, data: { memorySince: new Date() } });
     res.status(204).end();
@@ -151,6 +171,11 @@ export function createApp({ inProcessMcp = false } = {}) {
     res.status(204).end();
   }));
   app.get("/api/restaurants", signed(async (req, res, user) => res.json({ restaurants: await discover(user.id, query(req.query)) })));
+  app.get("/api/search/suggestions", signed(async (req, res, user) => {
+    const { q: raw, ...filter } = req.query;
+    const q = z.string().trim().min(2).max(100).parse(raw);
+    res.json({ suggestions: await searchSuggestions(user.id, q, query(filter)) });
+  }));
   app.get("/api/restaurants/:id/menu", signed(async (req, res, user) => {
     const [restaurant] = await discover(user.id, query(req.query), String(req.params.id));
     if (!restaurant) throw new AppError("NO_MATCH", "Restaurant does not match the filters.", 404);
@@ -180,6 +205,16 @@ export function createApp({ inProcessMcp = false } = {}) {
     res.json({ orders: await listOrders(user.id, offset) });
   }));
   app.get("/api/orders/:id", signed(async (req, res, user) => res.json(await readOrder(user.id, String(req.params.id)))));
+  app.get("/api/notifications", signed(async (_req, res, user) => {
+    await listOrders(user.id, 0, true);
+    res.json(await listNotifications(user.id));
+  }));
+  app.patch("/api/notifications", signed(async (req, res, user) => {
+    requireJson(req);
+    const input = z.union([z.strictObject({ id: z.string().min(1).max(100) }), z.strictObject({ all: z.literal(true) })]).parse(req.body);
+    await markNotificationsRead(user.id, "id" in input ? input.id : undefined);
+    res.status(204).end();
+  }));
   app.post("/api/orders/:id/cancel", signed(async (req, res, user) => {
     requireJson(req);
     const input = cancelInput.parse({ ...req.body, order_id: req.params.id });
@@ -225,14 +260,15 @@ export function createApp({ inProcessMcp = false } = {}) {
     if (!await db.chat.findFirst({ where: { id: chatId, userId: user.id }, select: { id: true } })) {
       throw new AppError("NOT_FOUND", "Conversation was not found.", 404);
     }
-    const port = inProcessMcp ? undefined : req.socket.localPort;
-    if (!inProcessMcp && !port) throw new AppError("INTERNAL_ERROR", "Local MCP transport is unavailable.", 500);
+    const port = req.socket.localPort;
+    const endpoint = mcpEndpoint ?? (port ? new URL(`http://127.0.0.1:${port}/mcp`) : undefined);
+    if (!endpoint) throw new AppError("INTERNAL_ERROR", "The MCP endpoint is unavailable.", 500);
     const send = sse(res);
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     const timer = setInterval(() => { if (!res.destroyed) res.write(": heartbeat\n\n"); }, 10000);
     try {
-      await chatTurn(user.id, chatId, input, port, send, controller.signal);
+      await chatTurn(user.id, chatId, input, endpoint, send, controller.signal);
     } catch (error) {
       const detail = failure(error);
       send({ type: "error", code: detail.code, message: detail.message });
@@ -250,10 +286,13 @@ export function createApp({ inProcessMcp = false } = {}) {
       else next();
     });
   }
-  const errors: ErrorRequestHandler = (error, _req, res, next) => {
+  const errors: ErrorRequestHandler = (error, req, res, next) => {
     if (res.headersSent) { next(error); return; }
     if (error instanceof SyntaxError && "body" in error) {
-      res.status(400).json({ code: "INVALID_JSON", message: "Request body must be valid JSON." });
+      const message = "Request body must be valid JSON.";
+      res.status(400).json(isMcpPath(req.path)
+        ? { jsonrpc: "2.0", id: null, error: { code: -32700, message } }
+        : { code: "INVALID_JSON", message });
       return;
     }
     if (error?.type === "entity.too.large") {

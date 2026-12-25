@@ -1,0 +1,56 @@
+{
+  "run_id": "recheck-2026-12-25T06-49-24-777Z-7c7a418c",
+  "environment": "http://127.0.0.1:3012",
+  "working_tree_clean": false,
+  "status": "completed",
+  "official_intents": 40,
+  "tested": 1,
+  "passed": 0,
+  "failed": 1,
+  "success_rate": 0,
+  "constraint_violations": 0,
+  "constraint_violation_rate": 0,
+  "average_tool_calls": 5,
+  "average_latency_ms": 25809,
+  "p50_latency_ms": 25809,
+  "p95_latency_ms": 25809,
+  "prompt_tokens": 16419,
+  "completion_tokens": 553,
+  "tasks_with_token_usage": 1,
+  "token_usage_complete": true,
+  "estimated_cost_usd": 0.006308,
+  "observed_token_list_price_usd": 0.006308,
+  "pricing_basis": "Standard paid uncached text list price including thinking tokens. Actual billing tier and cache discounts are not inferred.",
+  "pricing_source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite",
+  "model": "gemini-3.5-flash-lite",
+  "provider": "gemini",
+  "gemini_request_interval_ms": 4250,
+  "at": "2026-12-25T06:49:24.777Z",
+  "commit": "af7443a28608f55042b274b508649a4cef4fd4f7",
+  "verified_catalogue_limits": [
+    15,
+    29
+  ],
+  "selected_intents": [
+    5
+  ],
+  "tasks": [
+    {
+      "id": 5,
+      "passed": false,
+      "category": "Contradictory official expected outcome",
+      "reasons": [
+        "No first-stage preview was generated.",
+        "Official expectation conflicts with the saved budget. The service must reject any total above that cap."
+      ],
+      "violations": [],
+      "latency_ms": 25809,
+      "tool_calls": 5,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 16419,
+        "completion_tokens": 553
+      }
+    }
+  ]
+}

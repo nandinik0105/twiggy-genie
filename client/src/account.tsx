@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import type { Profile } from "@prisma/client";
-import { api, messageFor } from "./api.js";
+import { api, ApiError, messageFor } from "./api.js";
 import { Brand, foodPhoto, Notice, Spinner } from "./shell.js";
 import { useStore, type User } from "./state.js";
 
@@ -31,9 +31,63 @@ export function Account({ signup }: { signup: boolean }) {
     {signup && <label>Name<input name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>}
     <label>Email<input name="email" type="email" required autoComplete="email" /></label>
     <label>Password<input name="password" type="password" required minLength={10} maxLength={72} autoComplete={signup ? "new-password" : "current-password"} /></label>
+    {!signup && <Link className="text-link" to="/forgot-password">Forgot password?</Link>}
     <Notice>{error}</Notice><button className="button" disabled={busy}>{busy ? "Please wait…" : signup ? "Create account" : "Log in"} <ArrowRight size={17} /></button>
     <p>{signup ? "Already have an account?" : "New to Twiggy Genie?"} <Link className="text-link" to={signup ? "/login" : "/signup"}>{signup ? "Log in" : "Sign up"}</Link></p>
   </form></div><div className="account-photo"><img src={foodPhoto} alt="" /><span>Competition demo · Simulated delivery</span></div></main>;
+}
+export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
+  const { setUser } = useStore();
+  const [token] = useState(() => reset ? window.location.hash.slice(1) : "");
+  const [step, setStep] = useState(reset && !/^[A-Za-z0-9_-]{43}$/.test(token) ? "invalid" : "form");
+  const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (reset && window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [reset]);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    if (reset && data.password !== data.confirm_password) {
+      setError("The passwords must match.");
+      return;
+    }
+    setBusy(true); setError("");
+    try {
+      if (reset) {
+        await api("/api/auth/reset-password", "POST", { ...data, token });
+        setUser(null);
+      } else await api("/api/auth/forgot-password", "POST", data);
+      setStep("done");
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.code === "RESET_INVALID") setStep("invalid");
+      else setError(messageFor(reason));
+    } finally { setBusy(false); }
+  }
+  const title = step === "invalid" ? "Reset link expired or invalid" : step === "done" ?
+    reset ? "Password updated" : "Check your email" : reset ? "Choose a new password" : "Reset your password";
+  return <main className="account-page"><div className="account-form"><Brand />
+    <form onSubmit={submit}>
+      <h1>{title}</h1>
+      {step === "form" && <>
+        {reset ? <>
+          <p>Choose a password with at least 10 characters and at most 72 bytes.</p>
+          <label>New password<input name="password" type={visible ? "text" : "password"} autoComplete="new-password"
+            minLength={10} maxLength={72} required /></label>
+          <label>Confirm password<input name="confirm_password" type={visible ? "text" : "password"} autoComplete="new-password"
+            minLength={10} maxLength={72} required /></label>
+          <label className="checkbox"><input type="checkbox" checked={visible} onChange={event => setVisible(event.target.checked)} /> Show passwords</label>
+        </> : <label>Account email<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>}
+        <Notice>{error}</Notice>
+        <button className="button" disabled={busy}>{busy ? "Please wait…" : reset ? "Update password" : "Send reset link"}</button>
+      </>}
+      {step === "done" && <p role="status">{reset ? "Your previous sessions have ended. Sign in with your new password." :
+        "If an account exists for this email address, a password-reset link will be sent."}</p>}
+      {step === "invalid" && <Link className="button" to="/forgot-password">Request a new link</Link>}
+      <Link className="text-link" to="/login">Return to login</Link>
+    </form>
+  </div><div className="account-photo"><img src={foodPhoto} alt="" /></div></main>;
 }
 const options = ["peanut", "tree_nut", "gluten", "dairy", "egg", "soy", "shellfish", "fish", "sesame", "mustard"];
 export function Preferences({ onboarding = false }: { onboarding?: boolean }) {

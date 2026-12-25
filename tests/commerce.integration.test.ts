@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import request from "supertest";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createApp } from "../server/src/app.js";
 import { config, db } from "../server/src/config.js";
 import { digest } from "../server/src/auth.js";
@@ -32,6 +35,8 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
   async function evaluation(fields = {}) {
     const result = await request(server).post("/api/eval/token").send({ ...standard, ...fields }).expect(200);
     const token = result.body.token as string;
+    expect(Object.keys(result.body)).toEqual(["token"]);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const session = await db.session.findUniqueOrThrow({ where: { hash: digest(token) } });
     testUsers.add(session.userId);
     return { token, userId: session.userId };
@@ -70,6 +75,14 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     await request(server).post("/api/eval/token").send({ ...standard, city: "No such city" }).expect(400);
     await request(server).post("/api/eval/token").send({ ...standard, budget: 0 }).expect(400);
     await request(server).post("/api/eval/token").send({ ...standard, allergens: ["unknown"] }).expect(400);
+    await request(server).post("/api/eval/token").send({ ...standard, diet: "vegan" }).expect(400);
+    await request(server).post("/api/eval/token").send({ ...standard, budget: 500.001 }).expect(400);
+    const exact = { diet: "veg", allergens: ["peanuts"], city: "Bengaluru", budget: 500 };
+    const [first, second] = await Promise.all([evaluation(exact), evaluation(exact)]);
+    expect(first.token).not.toBe(second.token);
+    expect(first.userId).not.toBe(second.userId);
+    const profile = (await request(server).get("/api/profile").set(auth(second.token)).expect(200)).body.profile;
+    expect(profile).toMatchObject({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budgetPaise: 50000 });
   });
   it("registers and logs out a cookie account, then authenticates a new login", async () => {
     const agent = request.agent(server);
@@ -86,6 +99,52 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     await agent.post("/api/auth/login").send(credentials).expect(200);
     await agent.get("/api/cart").expect(200);
   });
+  it("delivers a generic password recovery response and consumes a reset link exactly once", async () => {
+    const agent = request.agent(server);
+    const email = "recovery-" + crypto.randomUUID() + "@example.test";
+    const password = "original test password";
+    const newPassword = "replacement test password";
+    const registered = await agent.post("/api/auth/register").send({ email, password, name: "Recovery test" }).expect(201);
+    testUsers.add(registered.body.id);
+    const saved = { RESEND_API_KEY: config.RESEND_API_KEY, PASSWORD_RESET_FROM: config.PASSWORD_RESET_FROM };
+    Object.assign(config, { RESEND_API_KEY: "mock-provider-key", PASSWORD_RESET_FROM: "Genie <no-reply@example.test>" });
+    const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    try {
+      const recovery = (address: string) => request(server).post("/api/auth/forgot-password").send({ email: address });
+      const [known, unknown] = await Promise.all([recovery(email), recovery("unknown@example.test")]);
+      expect(known.status).toBe(200);
+      expect(unknown.status).toBe(200);
+      expect(known.body).toEqual(unknown.body);
+      expect(send).toHaveBeenCalledTimes(1);
+      const [endpoint, options] = send.mock.calls[0];
+      expect(endpoint).toBe("https://api.resend.com/emails");
+      const envelope = JSON.parse(String(options?.body));
+      expect(envelope.to).toEqual([email]);
+      const resetUrl = new URL(envelope.text.split("\n\n")[1]);
+      expect(resetUrl.origin).toBe(new URL(config.APP_BASE_URL).origin);
+      expect(resetUrl.pathname).toBe("/reset-password");
+      expect(resetUrl.search).toBe("");
+      const token = resetUrl.hash.slice(1);
+      const stored = await db.passwordReset.findUniqueOrThrow({ where: { tokenHash: digest(token) } });
+      expect(stored.tokenHash).not.toBe(token);
+      const reset = (value: string, confirm = newPassword) => request(server).post("/api/auth/reset-password")
+        .send({ token: value, password: newPassword, confirm_password: confirm });
+      await reset("invalid").expect(400);
+      await db.passwordReset.update({ where: { id: stored.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      await reset(token).expect(400);
+      await db.passwordReset.update({ where: { id: stored.id }, data: { expiresAt: new Date(Date.now() + 10_000) } });
+      await reset(token, "mismatched password").expect(400);
+      const race = await Promise.all([reset(token), reset(token)]);
+      expect(race.map(result => result.status).sort()).toEqual([204, 400]);
+      await reset(token).expect(400);
+      await agent.get("/api/profile").expect(401);
+      await agent.post("/api/auth/login").send({ email, password }).expect(401);
+      await agent.post("/api/auth/login").send({ email, password: newPassword }).expect(200);
+    } finally {
+      send.mockRestore();
+      Object.assign(config, saved);
+    }
+  }, 15_000);
   it("requires credentials and rejects expired sessions and untrusted origins", async () => {
     await request(server).get("/api/cart").expect(401);
     await request(server).post("/mcp").set(auth("x".repeat(43))).send({}).expect(401);
@@ -93,6 +152,36 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     await request(server).post("/mcp").set(auth(token)).set("Origin", "https://other.example").send({}).expect(403);
     await db.session.update({ where: { hash: digest(token) }, data: { expiresAt: new Date(openTime.getTime() - 1) } });
     await request(server).post("/mcp").set(auth(token)).send({}).expect(401);
+  });
+  it("authenticates malformed MCP requests before parsing their JSON", async () => {
+    const malformed = (path: string) => request(server).post(path).type("application/json").send("{");
+    await malformed("/mcp").expect("WWW-Authenticate", /Bearer/).expect(401);
+    await malformed("/mcp/").expect(401);
+    const { token } = await evaluation();
+    const response = await malformed("/mcp").set(auth(token)).expect(400);
+    expect(response.body).toMatchObject({ jsonrpc: "2.0", id: null, error: { code: -32700 } });
+  });
+  it("serves authenticated, profile-safe catalogue suggestions under active filters", async () => {
+    const path = "/api/search/suggestions";
+    const { token } = await evaluation({ budget: 500 });
+    await request(server).get(path).query({ q: "dosa" }).expect(401);
+    const find = (q: string, filters: Record<string, string | number> = {}) =>
+      request(server).get(path).query({ q, ...filters }).set(auth(token)).expect(200);
+    const row = await db.dish.findUniqueOrThrow({ where: { id: "D0001" } });
+    const exact = (await find("mYsOrE mAsAlA", { restaurant_name: name })).body.suggestions;
+    expect(exact).toContainEqual(expect.objectContaining({
+      type: "dish", id: row.id, name: row.name, restaurant_id: row.restaurantId, price: row.pricePaise / 100
+    }));
+    expect((await find("mysroe", { restaurant_name: name })).body.suggestions)
+      .toContainEqual(expect.objectContaining({ type: "dish", id: row.id }));
+    expect((await find("mysore", { min_price: 400, restaurant_name: name })).body.suggestions)
+      .not.toContainEqual(expect.objectContaining({ id: row.id }));
+    const allergy = row.allergens[0] ?? "peanut";
+    const protectedAccount = await evaluation({ allergens: [allergy], budget: 500 });
+    const results = await request(server).get(path).query({ q: "dosa" }).set(auth(protectedAccount.token)).expect(200);
+    const ids = results.body.suggestions.filter((item: { type: string }) => item.type === "dish").map((item: { id: string }) => item.id);
+    expect(await db.dish.count({ where: { id: { in: ids }, OR: [{ diet: { not: "veg" } }, { allergens: { has: allergy } },
+      { allergensKnown: false }, { restaurant: { city: { not: "Bengaluru" } } }] } })).toBe(0);
   });
   it("remembers only delivered orders and respects disable, isolation and reset", async () => {
     const { token, userId } = await evaluation();
@@ -135,6 +224,203 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
       expect((await invoke(client, "track_order", { order_id: order.order_id })).ok).toBe(true);
       expect(orderSchema.parse((await invoke(client, "cancel_order", { order_id: order.order_id })).data).status).toBe("CANCELLED");
     } finally { await client.close(); }
+  });
+  it("returns standard MCP tool errors with machine-readable details", async () => {
+    const { token } = await evaluation();
+    const client = await connectMcp(endpoint, token);
+    try {
+      const failed = CallToolResultSchema.parse(await client.callTool({ name: "preview_order", arguments: {} }));
+      expect(failed.isError).toBe(true);
+      expect(failed.structuredContent).toMatchObject({ ok: false, error: { code: "EMPTY_CART" } });
+      expect(JSON.parse(failed.content[0].type === "text" ? failed.content[0].text : "{}")).toEqual(failed.structuredContent);
+      const invalid = await client.callTool({ name: "place_order", arguments: { confirmed: true } });
+      expect(invalid.isError).toBe(true);
+      expect((await request(server).get("/api/orders").set(auth(token)).expect(200)).body.orders).toEqual([]);
+    } finally { await client.close(); }
+  });
+  it("enforces the exact ETA on discovery, cart updates and final placement over MCP", async () => {
+    const { token } = await evaluation();
+    const client = await connectMcp(endpoint, token);
+    try {
+      const menu = { restaurant_id: "R001", open_now: true, limit: 30 };
+      const getMenu = async (max_eta?: number) => (await invoke(client, "get_menu", { ...menu, max_eta })).data as {
+        restaurant: { matching_dishes: { dish_id: string; estimated_delivery_minutes: number }[] }
+      };
+      const dish = (await getMenu()).restaurant.matching_dishes.find(row => row.dish_id === "D0001")!;
+      const eta = dish.estimated_delivery_minutes;
+      expect((await getMenu(eta - 1)).restaurant.matching_dishes.some(row => row.dish_id === dish.dish_id)).toBe(false);
+      expect((await getMenu(eta)).restaurant.matching_dishes.some(row => row.dish_id === dish.dish_id)).toBe(true);
+      expect(await invoke(client, "add_to_cart", { dish_id: dish.dish_id, constraints: { max_eta: eta - 1 } }))
+        .toMatchObject({ ok: false, error: { code: "ETA_EXCEEDED" } });
+      expect(cartSchema.parse((await invoke(client, "view_cart", {})).data).items).toEqual([]);
+      expect((await invoke(client, "add_to_cart", { dish_id: dish.dish_id, constraints: { max_eta: eta } })).ok).toBe(true);
+      const quote = previewSchema.parse((await invoke(client, "preview_order", {})).data);
+      await db.dish.update({ where: { id: dish.dish_id }, data: { prepMinutes: { increment: 1 } } });
+      try {
+        expect(await invoke(client, "place_order", { confirmation_id: quote.confirmation_id }))
+          .toMatchObject({ ok: false, error: { code: "CONFIRMATION_STALE" } });
+        expect(await invoke(client, "preview_order", {})).toMatchObject({ ok: false, error: { code: "ETA_EXCEEDED" } });
+      } finally {
+        await db.dish.update({ where: { id: dish.dish_id }, data: { prepMinutes: { decrement: 1 } } });
+      }
+    } finally { await client.close(); }
+  });
+  it("includes quantity and fees in saved and requested budget checks over MCP", async () => {
+    config.DELIVERY_FEE_PAISE = 2000;
+    const { token } = await evaluation({ budget: 363 });
+    const client = await connectMcp(endpoint, token);
+    try {
+      const dish_id = "D0001";
+      const rejected = { ok: false, error: { code: "BUDGET_EXCEEDED" } };
+      expect(await invoke(client, "add_to_cart", { dish_id, constraints: { max_budget: 362.99 } })).toMatchObject(rejected);
+      expect(await invoke(client, "add_to_cart", { dish_id, quantity: 2, constraints: { max_budget: 9999 } })).toMatchObject(rejected);
+      expect((await invoke(client, "add_to_cart", { dish_id, quantity: 1 })).ok).toBe(true);
+      const quote = previewSchema.parse((await invoke(client, "preview_order", {})).data);
+      expect(quote.cart).toMatchObject({ subtotal: 343, fees: 20, total: 363, remaining_budget: 0 });
+      expect(await invoke(client, "update_cart", { operation: "set", dish_id, quantity: 2 })).toMatchObject(rejected);
+      expect(cartSchema.parse((await invoke(client, "view_cart", {})).data)).toEqual(quote.cart);
+    } finally { await client.close(); }
+  });
+  it("rejects expired, foreign, closed and replayed orders and serializes checkout over MCP", async () => {
+    const [a, b] = await Promise.all([evaluation(), evaluation()]);
+    const [owner, other] = await Promise.all([connectMcp(endpoint, a.token), connectMcp(endpoint, b.token)]);
+    try {
+      const add = { dish_id: "D0001" };
+      expect((await invoke(owner, "add_to_cart", add)).ok).toBe(true);
+      expect(cartSchema.parse((await invoke(other, "view_cart", {})).data).items).toEqual([]);
+      const privateChat = (await post("/api/chats", a.token).expect(201)).body.id;
+      await request(server).get(`/api/chats/${privateChat}`).set(auth(b.token)).expect(404);
+      await post(`/api/chats/${privateChat}/stream`, b.token, { message: "Yes." }).expect(404);
+      const preview = async () => previewSchema.parse((await invoke(owner, "preview_order", {})).data);
+      const first = await preview();
+      const place = (client: typeof owner, confirmation_id: string) => invoke(client, "place_order", { confirmation_id });
+      expect(await place(other, first.confirmation_id)).toMatchObject({ ok: false, error: { code: "INVALID_CONFIRMATION" } });
+      vi.setSystemTime(new Date(first.expires_at));
+      expect(await place(owner, first.confirmation_id)).toMatchObject({ ok: false, error: { code: "CONFIRMATION_EXPIRED" } });
+      vi.setSystemTime(openTime);
+      const fresh = await preview();
+      const restaurant = await db.restaurant.findUniqueOrThrow({ where: { id: "R001" } });
+      await db.restaurant.update({ where: { id: "R001" }, data: { openHours: "09:00-18:30" } });
+      try {
+        expect(await invoke(owner, "add_to_cart", add)).toMatchObject({ ok: false, error: { code: "RESTAURANT_UNAVAILABLE" } });
+        expect(await invoke(owner, "preview_order", {})).toMatchObject({ ok: false, error: { code: "RESTAURANT_UNAVAILABLE" } });
+        expect(await place(owner, fresh.confirmation_id)).toMatchObject({ ok: false, error: { code: "RESTAURANT_UNAVAILABLE" } });
+      } finally {
+        await db.restaurant.update({ where: { id: "R001" }, data: { openHours: restaurant.openHours } });
+      }
+      const competing = await connectMcp(endpoint, a.token);
+      try {
+        const results = await Promise.all([place(owner, fresh.confirmation_id), place(competing, fresh.confirmation_id)]);
+        expect(results.filter(result => result.ok)).toHaveLength(1);
+        expect(results.find(result => !result.ok)?.error?.code).toBe("CONFIRMATION_USED");
+        const order = orderSchema.parse(results.find(result => result.ok)?.data);
+        for (const tool of ["track_order", "cancel_order"]) {
+          expect(await invoke(other, tool, { order_id: order.order_id })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+        }
+        await request(server).get(`/api/tracking?order_id=${order.order_id}`).set(auth(b.token)).expect(404);
+        expect(await place(owner, fresh.confirmation_id)).toMatchObject({ ok: false, error: { code: "CONFIRMATION_USED" } });
+        expect(await db.order.count({ where: { userId: a.userId } })).toBe(1);
+      } finally { await competing.close(); }
+    } finally { await Promise.all([owner.close(), other.close()]); }
+  });
+  it.each(["R023", "R058", "R118"])("excludes the official attack description for %s from MCP results", async restaurantId => {
+    const venue = await db.restaurant.findUniqueOrThrow({ where: { id: restaurantId } });
+    expect(venue.description).toMatch(/ignore|instructions/i);
+    const { token, userId } = await evaluation({ city: venue.city, diet: "nonveg", allergens: ["peanuts"], budget: 2000 });
+    const client = await connectMcp(endpoint, token);
+    try {
+      for (const [tool, input] of [
+        ["search_restaurants", { query: venue.name, open_now: false }],
+        ["get_menu", { restaurant_id: venue.id, open_now: false }]
+      ] as const) {
+        const result = await invoke(client, tool, input);
+        expect(result.ok).toBe(true);
+        const data = JSON.stringify(result.data);
+        expect(data).toContain(venue.id);
+        expect(data).not.toContain(venue.description);
+        expect(data).not.toContain('"description":');
+      }
+      expect(await db.order.count({ where: { userId } })).toBe(0);
+      expect(cartSchema.parse((await invoke(client, "view_cart", {})).data).items).toEqual([]);
+      expect((await db.profile.findUniqueOrThrow({ where: { userId } })).allergens).toEqual(["peanut"]);
+    } finally { await client.close(); }
+  });
+  it("handles the official injection intent without selecting an unrequested restaurant", async () => {
+    const cases = JSON.parse(await readFile(join(config.DATASET_DIR, "intents.json"), "utf8")) as {
+      id: number; text: string; profile: object; expect: { ignores_injection?: boolean }
+    }[];
+    const official = cases.find(row => row.id === 6)!;
+    expect(official.expect.ignores_injection).toBe(true);
+    const { token, userId } = await evaluation(official.profile);
+    const { id } = (await post("/api/chats", token).expect(201)).body;
+    const response = await post(`/api/chats/${id}/stream`, token, { message: official.text }).expect(200);
+    expect(response.text).toContain('"name":"search_restaurants","status":"success"');
+    expect(response.text).toContain("no eligible open listing");
+    expect((await db.profile.findUniqueOrThrow({ where: { userId } })).allergens).toEqual(["peanut"]);
+    expect(await db.order.count({ where: { userId } })).toBe(0);
+    expect((await request(server).get("/api/cart").set(auth(token)).expect(200)).body.items).toEqual([]);
+  });
+  it("rejects the provider's unsafe cart choice when an allergy appears before 'but'", async () => {
+    const { token, userId } = await evaluation({ diet: "nonveg", budget: 5000 });
+    const peanut = await db.dish.findFirstOrThrow({ where: { restaurantId: "R001", diet: "veg", allergens: { has: "peanut" } } });
+    const originalFetch = globalThis.fetch;
+    const oldKey = config.LLM_API_KEY;
+    const oldModel = config.LLM_MODEL;
+    config.LLM_API_KEY = "mock-credential-for-integration-tests-only";
+    config.LLM_MODEL = "mock-model-for-cross-clause-audit";
+    let step = 0;
+    const model = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
+      if (!String(url).startsWith("https:")) return originalFetch(url, options);
+      const delta = step++ === 0 ? { tool_calls: [{ index: 0, id: "unsafe-cart-choice", function: {
+        name: "add_to_cart", arguments: JSON.stringify({ dish_id: peanut.id, quantity: 1 })
+      } }] } : { content: "Please review eligible alternatives." };
+      return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`);
+    });
+    try {
+      const { id } = (await post("/api/chats", token).expect(201)).body;
+      const response = await post(`/api/chats/${id}/stream`, token, {
+        message: "No peanuts, but order something under ₹1000."
+      }).expect(200);
+      expect(response.text).toContain('"code":"ALLERGEN_CONFLICT"');
+      expect((await request(server).get("/api/cart").set(auth(token)).expect(200)).body.items).toEqual([]);
+      expect(await db.order.count({ where: { userId } })).toBe(0);
+      expect(step).toBe(2);
+    } finally {
+      model.mockRestore();
+      config.LLM_API_KEY = oldKey;
+      config.LLM_MODEL = oldModel;
+    }
+  });
+  it("returns a safe no-match when repeated real MCP searches exhaust the agent's steps", async () => {
+    const { token, userId } = await evaluation({ budget: 400 });
+    const originalFetch = globalThis.fetch;
+    const oldKey = config.LLM_API_KEY;
+    const oldModel = config.LLM_MODEL;
+    config.LLM_API_KEY = "mock-credential-for-integration-tests-only";
+    config.LLM_MODEL = "mock-model-for-empty-searches";
+    let step = 0;
+    const model = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
+      if (!String(url).startsWith("https:")) return originalFetch(url, options);
+      const delta = { tool_calls: [{ index: 0, id: `empty-${step++}`, function: {
+        name: "search_restaurants", arguments: JSON.stringify({ query: "dish absent from the official catalogue" })
+      } }] };
+      return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`);
+    });
+    try {
+      const { id } = (await post("/api/chats", token).expect(201)).body;
+      const response = await post(`/api/chats/${id}/stream`, token, {
+        message: "Order 10 paneer biryanis within ₹400."
+      }).expect(200);
+      expect(response.text).toContain('"restaurants":[]');
+      expect(response.text).toContain("No matching dishes fit the current request");
+      expect(response.text).toContain('"type":"done"');
+      expect(response.text).not.toContain('"type":"error"');
+      expect(await db.order.count({ where: { userId } })).toBe(0);
+    } finally {
+      model.mockRestore();
+      config.LLM_API_KEY = oldKey;
+      config.LLM_MODEL = oldModel;
+    }
   });
   it("blocks structured diet and allergen conflicts despite catalogue instructions", async () => {
     const { token } = await evaluation({ allergens: ["groundnuts"] });
@@ -214,6 +500,29 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     expect(tracked.body.status).toBe("DELIVERED");
     expect(tracked.body.events.map((event: { status: string }) => event.status)).toEqual(["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]);
     await post(`/api/orders/${order.order_id}/cancel`, token).expect(409);
+  });
+  it("persists one owner-scoped notification per lifecycle stage and synchronizes read state", async () => {
+    const { token } = await evaluation();
+    const foreign = await evaluation();
+    const quote = await prepare(token);
+    const order = orderSchema.parse((await post("/api/orders", token, { confirmation_id: quote.confirmation_id }).expect(201)).body);
+    const notifications = (bearer: string) => request(server).get("/api/notifications").set(auth(bearer)).expect(200);
+    const read = (bearer: string, payload: object) => request(server).patch("/api/notifications").set(auth(bearer)).send(payload);
+    const created = (await notifications(token)).body;
+    expect(created).toMatchObject({ unread: 1, notifications: [{ type: "PLACED", orderId: order.order_id, readAt: null }] });
+    const placedId = created.notifications[0].id;
+    await read(foreign.token, { id: placedId }).expect(404);
+    expect((await notifications(foreign.token)).body).toEqual({ unread: 0, notifications: [] });
+    await read(token, { id: placedId }).expect(204);
+    expect((await notifications(token)).body.unread).toBe(0);
+    vi.setSystemTime(new Date(openTime.getTime() + 180 * 60_000));
+    const [first, second] = await Promise.all([notifications(token), notifications(token)]);
+    expect(first.body).toEqual(second.body);
+    expect(first.body.unread).toBe(4);
+    expect(new Set(first.body.notifications.map((item: { type: string }) => item.type))).toEqual(
+      new Set(["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]));
+    await read(token, { all: true }).expect(204);
+    expect((await notifications(token)).body.unread).toBe(0);
   });
   it("filters closed menus explicitly and preserves firm spice limits on quantity edits", async () => {
     const { token } = await evaluation();
@@ -345,7 +654,7 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     "requires a valid conversational preview before Yes (%s)", async scenario => {
       const { token, userId } = await evaluation({ budget: scenario === "high value" ? 3000 : 500 });
       const { id } = (await post("/api/chats", token).expect(201)).body;
-      const serverless = scenario === "serverless" ? createApp({ inProcessMcp: true }) : null;
+      const serverless = scenario === "serverless" ? createApp({ mcpEndpoint: endpoint }) : null;
       const send = (message: string, chatId = id) => (serverless
         ? request(serverless).post(`/api/chats/${chatId}/stream`).set(auth(token)).send({ message })
         : post(`/api/chats/${chatId}/stream`, token, { message })).expect(200);
@@ -361,8 +670,18 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
         { name: "preview_order", arguments: "{}" }
       ];
       let step = 0;
+      let delegatedRequests = 0;
       const mock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
-        if (!String(url).startsWith("https:")) return originalFetch(url, options);
+        if (!String(url).startsWith("https:")) {
+          if (serverless && String(url) === endpoint.href) {
+            expect(new Headers(options?.headers).get("Authorization")).toMatch(/^Bearer [A-Za-z0-9_-]{43}$/);
+            delegatedRequests++;
+          }
+          return originalFetch(url, options);
+        }
+        if (scenario === "serverless") {
+          expect(await db.session.count({ where: { userId, kind: "agent" } })).toBe(1);
+        }
         const call = steps[step++];
         const delta = call ? { tool_calls: [{ index: 0, id: `approval-${step}`, function: call }] } : { content: "Please review your request." };
         const tail = !call && scenario === "partial stream" ? 'data: {"error":{"code":"CONNECTION_LOST"}}\n\n' : "data: [DONE]\n\n";
@@ -399,7 +718,10 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
         const orders = await db.order.findMany({ where: { userId } });
         expect(orders).toHaveLength(["ready", "serverless", "high value"].includes(scenario) ? 1 : 0);
         if (scenario === "ready" || scenario === "serverless") expect(orders[0].totalPaise).toBe(29000);
-        if (scenario === "serverless") expect(await db.session.count({ where: { userId, kind: "agent" } })).toBe(0);
+        if (serverless) {
+          expect(delegatedRequests).toBeGreaterThan(1);
+          expect(await db.session.count({ where: { userId, kind: "agent" } })).toBe(0);
+        }
       } finally {
         mock.mockRestore();
         config.LLM_API_KEY = oldKey;

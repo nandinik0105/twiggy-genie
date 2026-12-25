@@ -3,7 +3,6 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { z } from "zod";
 import { filters } from "../../shared/policy.js";
 import { authenticate } from "./auth.js";
@@ -45,7 +44,7 @@ function tool<I extends z.ZodObject, O extends z.ZodType>(
         console.info(JSON.stringify({ event: "mcp.tool", name, outcome, durationMs }));
         await db.toolRun.create({ data: { userId, name, outcome, durationMs } }).catch(() =>
           console.warn(JSON.stringify({ event: "mcp.telemetry_unavailable", name })));
-        return { structuredContent: result, content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+        return { isError: !result.ok, structuredContent: result, content: [{ type: "text" as const, text: JSON.stringify(result) }] };
       });
     }
   };
@@ -71,8 +70,10 @@ export const tools = [
   tool("cancel_order", "Cancel an owned order before preparation starts. Obtain explicit permission first.", cancelInput,
     orderSchema, false, (userId, input) => cancelOrder(userId, input.order_id, input.reason)),
   tool("get_recent_orders", "Find the current user's active or recent orders when an order ID is missing. If multiple active orders match, ask which one.", z.object({
-    scope: z.enum(["active", "recent"]).default("active")
-  }), z.object({ orders: z.array(orderSchema) }), true, async (userId, input) => ({ orders: await listOrders(userId, 0, input.scope === "active") })),
+    scope: z.enum(["active", "recent", "yesterday"]).default("active")
+  }), z.object({ orders: z.array(orderSchema) }), true, async (userId, input) => ({
+    orders: await listOrders(userId, 0, input.scope === "active", input.scope === "yesterday")
+  })),
   tool("update_cart", "Set quantity, remove, swap within an eligible cart, or clear on the user's request. For swap supply dish_id and replacement_dish_id.", editInput,
     cartSchema, false, editCart)
 ];
@@ -81,20 +82,6 @@ function serverFor(userId: string) {
   const server = new McpServer({ name: "twiggy-genie", version: "1.0.0" });
   for (const tool of tools) tool.register(server, userId);
   return server;
-}
-
-export async function connectMcpInProcess(userId: string) {
-  const server = serverFor(userId);
-  const client = new Client({ name: "twiggy-genie-client", version: "1.0.0" });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
-    return client;
-  } catch (error) {
-    await server.close();
-    throw error;
-  }
 }
 
 export async function authorizeMcp(req: Request, res: Response, next: NextFunction) {

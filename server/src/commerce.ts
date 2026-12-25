@@ -4,6 +4,7 @@ import { constraints, filters, id, paise, quantity, type Constraints } from "../
 import { config, db, transaction } from "./config.js";
 import { digest, secret } from "./auth.js";
 import { AppError, requireValue } from "./errors.js";
+import { recordOrderEvents } from "./notifications.js";
 import { budget, cartChecks, combineLimits, dishChecks, enforce, eta, isOpen } from "./guardrails.js";
 
 export const orderStatuses = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] as const;
@@ -70,10 +71,14 @@ function showDish(dish: Dish, delivery: number) {
   };
 }
 export async function discover(userId: string, input: z.output<typeof filters>, restaurantId?: string, takePerRestaurant = 5) {
-  const profile = await profileFor(db, userId);
+  const [profile, draft] = await Promise.all([profileFor(db, userId),
+    db.cart.findUnique({ where: { userId }, select: { constraints: true } })]);
+  const limits = combineLimits(constraints.parse(draft?.constraints ?? {}), input);
   if (input.city && input.city.toLowerCase() !== profile.city.toLowerCase()) throw new AppError("CITY_MISMATCH", "Update your delivery profile to search another city.");
   const restaurants = await db.restaurant.findMany({
-    where: { city: profile.city, id: restaurantId, cuisine: input.cuisine ? { contains: input.cuisine, mode: "insensitive" } : undefined },
+    where: { city: profile.city, id: restaurantId,
+      name: input.restaurant_name ? { contains: input.restaurant_name, mode: "insensitive" } : undefined,
+      cuisine: input.cuisine ? { contains: input.cuisine, mode: "insensitive" } : undefined },
     include: { dishes: { orderBy: [{ rating: "desc" }, { id: "asc" }] } },
     orderBy: [{ rating: "desc" }, { id: "asc" }]
   });
@@ -87,12 +92,14 @@ export async function discover(userId: string, input: z.output<typeof filters>, 
     const byRestaurant = query && (restaurant.name.toLowerCase().includes(query) || restaurant.cuisine.toLowerCase().includes(query));
     const matches = restaurant.dishes.flatMap(dish => {
       if (query && !byRestaurant && !dish.name.toLowerCase().includes(query)) return [];
+      if (input.dish_name && !dish.name.toLowerCase().includes(input.dish_name.toLowerCase())) return [];
       if (input.spice_level !== undefined && dish.spiceLevel !== input.spice_level) return [];
       if (input.max_price !== undefined && dish.pricePaise > paise(input.max_price)) return [];
-      if (dish.pricePaise * (input.servings ?? 1) + config.DELIVERY_FEE_PAISE > budget(profile, input)) return [];
-      if (dishChecks(profile, dish, input).some(result => !result.ok)) return [];
+      if (input.min_price !== undefined && dish.pricePaise < paise(input.min_price)) return [];
+      if (dish.pricePaise * (input.servings ?? 1) + config.DELIVERY_FEE_PAISE > budget(profile, limits)) return [];
+      if (dishChecks(profile, dish, limits).some(result => !result.ok)) return [];
       const delivery = eta(profile, restaurant, dish.prepMinutes);
-      if (input.max_eta !== undefined && delivery > input.max_eta) return [];
+      if (limits.max_eta !== undefined && delivery > limits.max_eta) return [];
       return [showDish(dish, delivery)];
     });
     if (!restaurantId && !matches.length) return [];
@@ -136,7 +143,13 @@ export async function beginOrderIntent(userId: string, requested: Constraints, c
     const profile = await profileFor(tx, userId);
     const row = await cartFor(tx, userId);
     const previous = constraints.parse(row.constraints);
-    const prior = clarify ? { ...previous, allergen_clarification_required: undefined } : previous;
+    const prior = { ...previous };
+    if (clarify) delete prior.allergen_clarification_required;
+    // A new request can change the draft's spice preference. Tool calls only tighten it.
+    if (!browsing && (requested.min_spice !== undefined || requested.max_spice !== undefined)) {
+      delete prior.min_spice;
+      delete prior.max_spice;
+    }
     // Discovery on an empty cart is temporary. An existing draft keeps stricter requests.
     const limits = combineLimits(prior, browsing && !row.items.length ? {} : requested);
     await tx.cart.update({ where: { id: row.id }, data: { constraints: limits, revision: { increment: 1 } } });
@@ -272,6 +285,7 @@ export async function placeOrder(userId: string, confirmation: string, expectedA
         quantity, diet: dish.diet, jainFriendly: dish.jainFriendly, allergens: dish.allergens, allergensKnown: dish.allergensKnown, spiceLevel: dish.spiceLevel })) },
       events: { create: { status: "PLACED", at: now } }
     }, include: orderDetails });
+    await recordOrderEvents(tx, order, [{ status: "PLACED", at: now }]);
     await tx.cartItem.deleteMany({ where: { cartId: cart.cart_id } });
     await tx.cart.update({ where: { id: cart.cart_id }, data: { restaurantId: null, constraints: {}, revision: { increment: 1 } } });
     return showOrder(order);
@@ -286,9 +300,9 @@ async function advance(tx: Prisma.TransactionClient, order: OrderRow, now = new 
   })).filter(({ status, delay }) => elapsed >= delay && !order.events.some(event => event.status === status));
   const latest = due.at(-1);
   if (!latest) return order;
-  for (const { status, delay } of due) {
-    await tx.orderEvent.createMany({ skipDuplicates: true, data: { orderId: order.id, status, at: new Date(order.placedAt.getTime() + delay) } });
-  }
+  const events = due.map(({ status, delay }) => ({ orderId: order.id, status, at: new Date(order.placedAt.getTime() + delay) }));
+  await tx.orderEvent.createMany({ skipDuplicates: true, data: events });
+  await recordOrderEvents(tx, order, events);
   return tx.order.update({ where: { id: order.id }, data: { status: latest.status }, include: orderDetails });
 }
 export async function readOrder(userId: string, orderId: string) {
@@ -296,9 +310,13 @@ export async function readOrder(userId: string, orderId: string) {
     where: { id: orderId, userId }, include: orderDetails
   }), "Order"))));
 }
-export async function listOrders(userId: string, offset = 0, activeOnly = false) {
+export async function listOrders(userId: string, offset = 0, activeOnly = false, yesterday = false) {
   return transaction(async tx => {
-    const entries = await tx.order.findMany({ where: { userId, status: activeOnly ? { notIn: ["DELIVERED", "CANCELLED"] } : undefined },
+    const day = 86_400_000;
+    const indiaOffset = 330 * 60_000;
+    const midnight = Math.floor((Date.now() + indiaOffset) / day) * day - indiaOffset;
+    const entries = await tx.order.findMany({ where: { userId, status: activeOnly ? { notIn: ["DELIVERED", "CANCELLED"] } : undefined,
+      placedAt: yesterday ? { gte: new Date(midnight - day), lt: new Date(midnight) } : undefined },
       orderBy: [{ placedAt: "desc" }, { id: "desc" }], skip: offset, take: 30, include: orderDetails });
     const result = [];
     for (const order of entries) {
@@ -316,9 +334,11 @@ export async function cancelOrder(userId: string, orderId: string, reason?: stri
     if (order.status === "CANCELLED") return showOrder(order);
     if (order.status !== "PLACED" && order.status !== "ACCEPTED") throw new AppError("CANCELLATION_UNAVAILABLE", "Cancellation is available until preparation starts.", 409);
     const now = new Date();
-    return showOrder(await tx.order.update({ where: { id: orderId }, data: {
+    const cancelled = await tx.order.update({ where: { id: orderId }, data: {
       status: "CANCELLED", cancelledAt: now, cancelReason: reason, events: { create: { status: "CANCELLED", at: now } }
-    }, include: orderDetails }));
+    }, include: orderDetails });
+    await recordOrderEvents(tx, cancelled, [{ status: "CANCELLED", at: now }]);
+    return showOrder(cancelled);
   });
 }
 export async function advanceActiveOrders() {
@@ -344,5 +364,5 @@ export async function orderPreferences(userId: string) {
 }
 export function mealPeriod(at = new Date()) {
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "numeric", hourCycle: "h23" }).format(at));
-  return hour < 11 ? "breakfast" : hour < 16 ? "lunch" : hour < 19 ? "snack" : "dinner";
+  return hour < 6 || hour >= 22 ? "late_night" : hour < 11 ? "breakfast" : hour < 16 ? "lunch" : hour < 19 ? "snack" : "dinner";
 }

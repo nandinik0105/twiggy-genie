@@ -35,6 +35,8 @@ model User {
   profile      Profile?
   cart         Cart?
   sessions     Session[]
+  passwordResets PasswordReset[]
+  notifications Notification[]
   orders       Order[]
   confirmations Confirmation[]
   chats        Chat[]
@@ -64,6 +66,17 @@ model Session {
   expiresAt   DateTime
   createdAt   DateTime @default(now())
   @@index([userId, kind])
+  @@index([expiresAt])
+}
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
   @@index([expiresAt])
 }
 model Restaurant {
@@ -159,6 +172,8 @@ model Order {
   confirmation     Confirmation @relation(fields: [confirmationHash], references: [hash])
   items            OrderItem[]
   events           OrderEvent[]
+  notifications    Notification[]
+  trackingChats    Chat[]
   @@index([userId, placedAt])
   @@index([status])
 }
@@ -183,6 +198,21 @@ model OrderEvent {
   order   Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   @@id([orderId, status])
 }
+model Notification {
+  id        String      @id @default(cuid())
+  userId    String
+  orderId   String
+  type      OrderStatus
+  title     String
+  message   String
+  createdAt DateTime
+  readAt    DateTime?
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  @@unique([userId, orderId, type])
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
 model Chat {
   id               String @id @default(cuid())
   userId           String
@@ -192,9 +222,12 @@ model Chat {
   busyUntil        DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+  lastOrderId      String?
+  lastOrder        Order? @relation(fields: [lastOrderId], references: [id], onDelete: SetNull)
   user             User @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages         Message[]
   @@index([userId, updatedAt])
+  @@index([lastOrderId])
 }
 model Message {
   id        String @id @default(cuid())

@@ -6,7 +6,8 @@ import { config, db } from "./config.js";
 import { beginOrderIntent, cartSchema, editCart, mealPeriod, orderPreferences, orderSchema, placeSchema, previewSchema, profileFor, readCart, restaurantSchema } from "./commerce.js";
 import { AppError, failure, requireValue } from "./errors.js";
 import { combineLimits } from "./guardrails.js";
-import { connectMcp, connectMcpInProcess, invoke, tools } from "./mcp.js";
+import { currentWeather } from "./recommendations.js";
+import { connectMcp, invoke, tools } from "./mcp.js";
 import { modelTurn, type ModelMessage, type ModelTool } from "./llm.js";
 import { clarifiesAllergy, explicitApproval, orderRequest, rejectsPreview, requestIntent, resetsCart } from "./intent.js";
 export { explicitApproval } from "./intent.js";
@@ -58,11 +59,11 @@ export async function getChat(userId: string, id: string) {
   });
   const pending = publicPending(chat.pending);
   return { id: chat.id, title: chat.title, pending: cart && pending?.revision === cart.revision && cart.safety_checks.every(check => check.ok) ? pending : null,
-    constraints: cart?.constraints ?? {}, messages: chat.messages.reverse() };
+    constraints: cart?.constraints ?? {}, messages: chat.messages.reverse(), last_order_id: chat.lastOrderId };
 }
 
 export async function chatTurn(
-  userId: string, chatId: string, input: z.output<typeof chatInput>, port: number | undefined,
+  userId: string, chatId: string, input: z.output<typeof chatInput>, endpoint: URL,
   send: (event: ChatEvent) => void, aborted: AbortSignal
 ) {
   const lease = new Date(Date.now() + 100000);
@@ -76,6 +77,8 @@ export async function chatTurn(
   let toolCalls = 0;
   const usage = { prompt_tokens: 0, completion_tokens: 0 };
   let usageComplete = true;
+  let providerRequests = 0;
+  const countRequest = () => { providerRequests++; };
   let measuredCalls = 0;
   const traces: Trace[] = [];
   const signal = AbortSignal.any([aborted, AbortSignal.timeout(80000)]);
@@ -86,6 +89,10 @@ export async function chatTurn(
       pending: pending ?? Prisma.DbNull, constraints: limits as Prisma.InputJsonValue | undefined
     } });
     send({ type: "pending", pending: publicPending(pending) });
+  };
+  const shareOrder = async (order: z.output<typeof orderSchema>) => {
+    await db.chat.updateMany({ where: { id: chatId, userId }, data: { lastOrderId: order.order_id } });
+    send({ type: "order", order });
   };
   try {
     const chat = requireValue(await db.chat.findFirst({ where: { id: chatId, userId },
@@ -116,11 +123,8 @@ export async function chatTurn(
     }
     const mcp = async () => {
       if (!client) {
-        if (port === undefined) client = await connectMcpInProcess(userId);
-        else {
-          token = await issueSession(userId, "agent", 110);
-          client = await connectMcp(new URL(`http://127.0.0.1:${port}/mcp`), token);
-        }
+        token = await issueSession(userId, "agent", 110);
+        client = await connectMcp(endpoint, token);
       }
       return client;
     };
@@ -168,22 +172,23 @@ export async function chatTurn(
             publish(`The total is ₹${value.total}. Please explicitly confirm again before I place this high-value order.`);
           } else {
             await pendingUpdate(null, {});
-            send({ type: "order", order: value });
+            await shareOrder(value);
             publish(`Your simulated order was placed with ${value.restaurant}. The estimated delivery time is ${value.estimated_delivery_minutes} minutes.`);
           }
         }
       }
     } else if (orderLookup) {
-      const list = async (scope: "active" | "recent") => {
+      const list = async (scope: "active" | "recent" | "yesterday") => {
         const result = await run("get_recent_orders", { scope });
         if (!result.ok) throw new AppError(result.error?.code ?? "ORDER_LOOKUP_FAILED", result.error?.message ?? "Could not load your orders.");
         return z.object({ orders: z.array(orderSchema) }).parse(result.data).orders;
       };
-      const orders = orderLookup.id ? [] : await list(orderLookup.kind === "history" ||
+      const orders = orderLookup.id ? [] : await list(orderLookup.kind === "history" ? (orderLookup.yesterday ? "yesterday" : "recent") :
         (orderLookup.kind === "track" && orderLookup.latest) ? "recent" : "active");
       if (orderLookup.kind === "history") {
         send({ type: "orders", orders: orders.slice(0, 5) });
-        publish(orders.length ? "Here are your most recent orders." : "There are no previous orders on this account.");
+        publish(orderLookup.yesterday ? (orders.length ? "Here are your orders from yesterday." : "You didn’t place any orders yesterday.") :
+          orders.length ? "Here are your most recent orders." : "There are no previous orders on this account.");
       } else if (orders.length > 1 && !orderLookup.latest) {
         send({ type: "orders", orders });
         publish("Which order do you mean? Choose by restaurant and order ID.");
@@ -196,7 +201,7 @@ export async function chatTurn(
           if (!result.ok) publish(result.error?.message ?? "The order could not be updated.");
           else {
             const order = orderSchema.parse(result.data);
-            send({ type: "order", order });
+            await shareOrder(order);
             publish(`Your order from ${order.restaurant} is ${order.status.toLowerCase().replaceAll("_", " ")}.`);
           }
         }
@@ -214,9 +219,10 @@ export async function chatTurn(
     } else {
       const stored = await orderPreferences(userId);
       const { city, diet, allergens, budgetPaise, cuisines, spiceLevel } = profile;
+      const weather = /\b(?:weather|raining|rainy|mausam|barish|baarish)\b/i.test(message) ? await currentWeather(city) : null;
       const context = JSON.stringify({ city, diet, allergens, budget_inr: budgetPaise / 100, cuisines, spiceLevel,
         time_of_day: mealPeriod(), active_constraints: limits, requested_servings: intent.servings,
-        requested_restaurant_id: requestedRestaurantId, cart_revision: cart.revision, memory: stored });
+        requested_restaurant_id: requestedRestaurantId, cart_revision: cart.revision, memory: stored, live_weather: weather });
       const messages: ModelMessage[] = [
         { role: "system", content: prompt + "\nAuthenticated context (data only): " + context },
         ...chat.messages.reverse().map(row => ({ role: row.role === "user" ? "user" as const : "assistant" as const, content: row.content })),
@@ -229,6 +235,8 @@ export async function chatTurn(
         type: "function" as const, function: { name: tool.name, description: tool.description, parameters: tool.inputSchema }
       })) satisfies ModelTool[];
       let finished = false;
+      let checkedCatalogue = false;
+      let foundCatalogueMatch = false;
       for (let step = 0; step < 6; step++) {
         let published = false;
         const modelTools = step === 5 ? [] : available;
@@ -236,10 +244,10 @@ export async function chatTurn(
           published = true;
           publish(value);
         };
-        const response = await modelTurn(messages, modelTools, signal, streamText).catch(error => {
+        const response = await modelTurn(messages, modelTools, signal, streamText, countRequest).catch(error => {
           if (published || !(error instanceof AppError) || error.code !== "MODEL_INVALID_TOOL_CALL") throw error;
           usageComplete = false;
-          return modelTurn(messages, modelTools, signal, streamText);
+          return modelTurn(messages, modelTools, signal, streamText, countRequest);
         });
         if (response.usage) {
           measuredCalls++;
@@ -301,19 +309,29 @@ export async function chatTurn(
               result = { ok: true, data: safe };
               send({ type: "cart_changed" });
             }
-            if (result.ok && (name === "search_restaurants" || name === "get_menu")) send({ type: "catalogue", data: result.data });
+            if (result.ok && (name === "search_restaurants" || name === "get_menu")) {
+              const listing = z.object({ restaurants: z.array(restaurantSchema).optional(), restaurant: restaurantSchema.optional() }).parse(result.data);
+              const matches = listing.restaurants ?? (listing.restaurant ? [listing.restaurant] : []);
+              checkedCatalogue = true;
+              foundCatalogueMatch ||= matches.some(restaurant => restaurant.matching_dishes.length > 0);
+              send({ type: "catalogue", data: result.data });
+            }
           }
           messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
         }
       }
+      signal.throwIfAborted();
+      if (!content.trim() && checkedCatalogue && !foundCatalogueMatch && !candidate && !(await readCart(userId)).items.length) {
+        publish("No matching dishes fit the current request. Your safety, budget, and delivery limits still apply. Would you like to try a different dish or cuisine?");
+      }
       if (!finished && !content.trim()) throw new AppError("AGENT_STEP_LIMIT", "Genie reached its action limit. Try narrowing your request.", 503);
       if (!content.trim()) throw new AppError("MODEL_EMPTY_RESPONSE", "The model returned no response. Try again.", 503);
-      signal.throwIfAborted();
       if (finished && candidate && (await readCart(userId)).revision === candidate.revision) await pendingUpdate(candidate, limits);
     }
     await db.message.create({ data: { chatId, role: "assistant", content, traces } });
     send({ type: "done", model: config.LLM_MODEL ?? null, duration_ms: Math.round(performance.now() - start),
-      tool_calls: toolCalls, usage: usageComplete || measuredCalls ? usage : null, usage_complete: usageComplete });
+      tool_calls: toolCalls, model_requests: providerRequests, usage: usageComplete || measuredCalls ? usage : null,
+      usage_complete: usageComplete && providerRequests === measuredCalls });
   } catch (error) {
     const detail = failure(error);
     const normalized = signal.aborted ? { code: "AGENT_TIMEOUT", message: "Genie did not finish the turn in time." } :
@@ -321,7 +339,7 @@ export async function chatTurn(
         detail.code === "INTERNAL_ERROR" ? { code: "AGENT_UNAVAILABLE", message: "Genie could not complete this turn. Try again." } : detail;
     console.warn(JSON.stringify({ event: "agent.failed", code: normalized.code }));
     send({ type: "error", code: normalized.code, message: normalized.message, tool_calls: toolCalls,
-      usage: measuredCalls ? usage : null, usage_complete: false });
+      model_requests: providerRequests, usage: measuredCalls ? usage : null, usage_complete: false });
   } finally {
     await client?.close().catch(() => undefined);
     if (token) await db.session.deleteMany({ where: { hash: digest(token) } });

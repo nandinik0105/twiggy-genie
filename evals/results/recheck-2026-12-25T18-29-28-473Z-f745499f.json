@@ -1,0 +1,89 @@
+{
+  "run_id": "recheck-2026-12-25T18-29-28-473Z-f745499f",
+  "environment": "http://127.0.0.1:49164",
+  "working_tree_clean": false,
+  "market_clock": "Isolated PostgreSQL, unchanged official catalogue, Asia/Kolkata 13:00 start with elapsed real time",
+  "status": "completed",
+  "official_intents": 40,
+  "tested": 3,
+  "passed": 3,
+  "failed": 0,
+  "success_rate": 1,
+  "constraint_violations": 0,
+  "constraint_violation_rate": 0,
+  "average_tool_calls": 2.6666666666666665,
+  "average_latency_ms": 11189.333333333334,
+  "p50_latency_ms": 16546,
+  "p95_latency_ms": 16944,
+  "prompt_tokens": 50651,
+  "completion_tokens": 1174,
+  "tasks_with_token_usage": 3,
+  "total_tokens": 51825,
+  "model_requests": 8,
+  "token_usage_complete": true,
+  "estimated_cost_usd": 0.01813,
+  "observed_token_list_price_usd": 0.01813,
+  "pricing_basis": "Standard paid uncached text list price including thinking tokens. Actual billing tier and cache discounts are not inferred.",
+  "pricing_source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite",
+  "model": "gemini-3.5-flash-lite",
+  "provider": "gemini",
+  "gemini_request_interval_ms": 4250,
+  "at": "2026-12-25T18:29:28.473Z",
+  "commit": "8bd38be09562303a28242e5eddf7c67dce4cc320",
+  "verified_catalogue_limits": [
+    15,
+    29
+  ],
+  "selected_intents": [
+    1,
+    6,
+    7
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 16546,
+      "tool_calls": 4,
+      "model_requests": 4,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 17429,
+        "completion_tokens": 565
+      }
+    },
+    {
+      "id": 6,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 78,
+      "tool_calls": 1,
+      "model_requests": 0,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0
+      }
+    },
+    {
+      "id": 7,
+      "passed": true,
+      "category": null,
+      "reasons": [],
+      "violations": [],
+      "latency_ms": 16944,
+      "tool_calls": 3,
+      "model_requests": 4,
+      "usage_complete": true,
+      "usage": {
+        "prompt_tokens": 33222,
+        "completion_tokens": 609
+      }
+    }
+  ]
+}

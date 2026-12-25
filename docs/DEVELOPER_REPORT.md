@@ -133,3 +133,9 @@ For reproduction, follow the [README setup](../README.md) and the [deployment ru
 The deployment runbook covers the live Vercel and Neon configuration and the standalone Render option. The official SDK verification covers authenticated public Streamable HTTP. Specific consumer client connections and public browser voice controls remain unverified. [Public MCP endpoint](https://twiggy-genie-eight-beige.vercel.app/mcp) · [Deployment runbook](DEPLOYMENT.md).
 
 Codex implemented the application, generated the landing image, and performed the local checks above. Implementation decisions checked against the brief and real archive include alias normalization, integer paise, official IDs, one restaurant per cart, Kolkata hours and the choice to enforce the ₹400 saved cap in intent 5. The Git commits and test output provide the review trail. Independent human review is not recorded.
+
+## Latest product audit
+
+See the [completion matrix](../FINAL_AUDIT.md), [dataset verification](../DATASET_VERIFICATION.md) and [competition contract audit](COMPETITION_AUDIT.md). The isolated suite ran 99 Vitest tests with zero skips. Both desktop and mobile Playwright flows passed, including catalogue autocomplete, actual simulated checkout, cancellation, notifications and account switching. The production dependency audit reported zero current advisories.
+
+The three additive migrations extend the existing database for single-use password reset credentials, persistent delivery notifications and order tracking inside a conversation. The recovery integration test uses a simulated email provider. Production delivery requires the protected Resend configuration in the deployment runbook.

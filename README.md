@@ -134,3 +134,11 @@ The deployment runbook covers the protected environment, direct migration, seed 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for service boundaries, transaction guarantees and diagrams, and the [developer report](docs/DEVELOPER_REPORT.md) for local verification and the walkthrough. The catalogue check uses declared allergen metadata. Cross-contact remains possible. Travel is a straight-line estimate from catalogue and profile coordinates with a fixed fallback. Group invitations and actual fulfillment are outside the demo.
 
 Codex assisted with archive inspection, planning, implementation, generated landing photography, test authoring and local checks. Review the code and Git history before competition submission. The design decisions recorded in the plan and architecture were checked against the supplied brief and observed dataset. No independent human review is recorded.
+
+## Product and safety update
+
+The catalogue is matched against the competition archive and production Neon field by field using normalized digests. See [dataset verification](DATASET_VERIFICATION.md) and [competition completion audit](FINAL_AUDIT.md).
+
+Explore has keyboard-accessible autocomplete for actual restaurants, dishes and cuisines. Genie preserves firm request-specific spice constraints and recognizes additional approval and Hinglish allergy phrases. The delivery timeline appears in the relevant conversation, and the notification bell shows persisted simulated order activity.
+
+Genie ranks eligible dishes for five Asia/Kolkata meal periods. Optional Open-Meteo weather uses the delivery city and falls back when the feed is unavailable. Password recovery uses Resend and requires a verified sender domain with Production variables. See [deployment setup](docs/DEPLOYMENT.md).

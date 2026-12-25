@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
-import { Account, Preferences } from "./account.js";
+import { Account, PasswordRecovery, Preferences } from "./account.js";
 import { Chat } from "./chat.js";
 import { Evaluations, Integration } from "./integration.js";
 import { CartPage, Explore, MenuPage, Orders, Tracking } from "./shop.js";
@@ -13,6 +13,8 @@ createRoot(document.getElementById("root")!).render(<StrictMode><BrowserRouter><
   <Route path="/" element={<Landing />} />
   <Route path="/login" element={<Account key="login" signup={false} />} />
   <Route path="/signup" element={<Account key="signup" signup />} />
+  <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
+  <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
   <Route path="/integration" element={<Integration />} />
   <Route path="/evaluations" element={<Evaluations />} />
   <Route element={<Protected allowIncomplete />}><Route path="/onboarding" element={<Preferences onboarding />} /></Route>

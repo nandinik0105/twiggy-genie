@@ -1,0 +1,57 @@
+# Final competition audit
+
+The initial baseline was Git commit `8bd38be` with the earlier competition audit as local changes. The production build and all 76 tests passed against isolated PostgreSQL before this pass. The production catalogue was verified independently against the exact archive. The higher test count below includes the new recovery, notifications, search and weather tests.
+
+| Critical issue | Initial | Final | Evidence and limitations |
+|---|---|---|---|
+| Context-aware approval | PARTIALLY COMPLETE | COMPLETE | `intent.ts`, `agent.ts`, real MCP checkout integration tests. Added “Go ahead”, kept the preview, ownership, revision, expiration and two-stage checks. |
+| Stale approval | COMPLETE | COMPLETE | Checkout revalidates prices, profile, hours and revisions. Test cases cover expired, reused, foreign and modified quotes, plus concurrent placement. |
+| Dietary and allergen enforcement | PARTIALLY COMPLETE | COMPLETE | English and common Hindi/Hinglish expressions populate enforced restrictions. Unknown allergens pause checkout. Arbitrary Hindi phrasing can require clarification. |
+| Persistent spice | PARTIALLY COMPLETE | COMPLETE | Firm spice ranges persist and a new explicit ordering constraint can replace the draft spice preference. Discovery and checkout share enforcement. |
+| Automatic order lookup | PARTIALLY COMPLETE | COMPLETE | Active, latest and previous orders, plus yesterday by Kolkata calendar day. Ownership and cancellation stage are still enforced. |
+| Cart and chat synchronization | PARTIALLY COMPLETE | COMPLETE | Cart revision-aware polling, stream isolation, owner-scoped recent chats, tracked order persisted on each conversation. |
+| Evaluation accuracy | PARTIALLY COMPLETE | COMPLETE | Actual catalogue evidence, carts and orders drive pass/fail checks. The distinct official and targeted runs remain unchanged. |
+| Usage and cost metrics | PARTIALLY COMPLETE | COMPLETE | Added provider HTTP request counts and total tokens. Missing metrics are explicit. Estimates use paid uncached text list prices. |
+| Browser and integration tests | PARTIALLY COMPLETE | PARTIALLY COMPLETE | 99 local automated tests and two desktop/mobile flows passed. The new browser flow verifies keyboard catalogue search, actual checkout, cancellation and notification read state. Group and live microphone coverage remain open. |
+
+| Requirement | Initial | Final | Evidence and limitations |
+|---|---|---|---|
+| M1 Authentication and profiles | COMPLETE | COMPLETE | Signup, login, logout, profile, sessions and user isolation covered. Production email delivery tracked separately. |
+| M2 Commerce API | COMPLETE | COMPLETE | Official catalogue, saved and current request filtering, simulated checkout, persisted stages and cancellation. |
+| M3 MCP server | PARTIALLY COMPLETE | COMPLETE | Official SDK with typed schemas, bearer isolation and structured errors. Vercel uses a short-lived delegated session against the authenticated public endpoint. |
+| M4 Genie agent | PARTIALLY COMPLETE | PARTIALLY COMPLETE | Real Gemini and MCP tool calls, multi-turn ordering, approvals and tracking implemented. Model decisions and no-match cases are documented in the evaluation. |
+| M5 Guardrails | PARTIALLY COMPLETE | COMPLETE | Backend enforces profile, draft and checkout constraints and ignores catalogue instructions. |
+| M6 Official evaluations | COMPLETE | COMPLETE | Historical production 36/40 and local audit 37/40 are separate full runs. See the latest linked report and any targeted results individually. |
+| G1 Streaming and traces | COMPLETE | COMPLETE | Gemini streaming, real tool traces, durations and status. |
+| G2 Preference memory | COMPLETE | COMPLETE | Uses completed orders, supports disable and reset, and rechecks catalogue eligibility. |
+| G3 Tracking inside Genie | PARTIALLY COMPLETE | COMPLETE | Timeline uses authenticated order SSE and persists the identified order with the conversation. |
+| Voice and speech-to-text | PARTIALLY COMPLETE | PARTIALLY COMPLETE | Editable transcript, recording indicators, localized controls and manual submission. Actual microphone verification remains open. |
+| Text-to-speech | PARTIALLY COMPLETE | PARTIALLY COMPLETE | Browser speech synthesis toggle. Actual audio output on public HTTPS remains open. |
+| Hinglish ordering | PARTIALLY COMPLETE | PARTIALLY COMPLETE | Prior live high-value Hinglish checkout and new deterministic safety tests. The full requested supplemental dialogue suite remains open. |
+| Group order creation | MISSING | MISSING | No group models or routes. |
+| Group invitations | MISSING | MISSING | Depends on authenticated group membership. |
+| Shared group cart | MISSING | MISSING | Individual carts are independent. |
+| Participant-specific guardrails | MISSING | MISSING | Depends on group membership and item ownership. |
+| Host-only group checkout | MISSING | MISSING | Individual checkout remains available. |
+| Meal-period suggestions | PARTIALLY COMPLETE | COMPLETE | Five Asia/Kolkata periods and eligible dishes ranked by meal, profile and memory. |
+| Weather suggestions | MISSING | PARTIALLY COMPLETE | Open-Meteo integration, timeout, data validation, attribution and fallback. See live verification for current provider reachability. |
+| Forgot Password page | MISSING | COMPLETE | Sign-in link, email form, reset form, invalid and success states. |
+| Secure reset email | MISSING | BLOCKED | Mock-provider integration tests cover envelope, expired and replayed links, concurrent reset, password change and session revocation. Production requires a verified sender domain and protected Resend settings. |
+| Notification bell | MISSING | COMPLETE | Responsive app header and persistent order notifications. |
+| Unread count | MISSING | COMPLETE | Authenticated polling with persisted individual and bulk read state. |
+| Live status notifications | MISSING | COMPLETE | Actual lifecycle events are written with their notifications. New orders verified. |
+| Notification history | MISSING | COMPLETE | Stores notifications generated after the migration. |
+| Catalogue autocomplete | MISSING | PARTIALLY COMPLETE | Debounced database-backed results, stale response cancellation, keyboard control and typo tolerance. Per-user recent searches remain open. |
+| Restaurant suggestions | MISSING | COMPLETE | Profile- and filter-aware ranked matches link to the original restaurant. |
+| Dish suggestions | MISSING | COMPLETE | Official IDs and exact paise prices. Selecting a suggestion filters discovery. |
+| Cuisine suggestions | MISSING | COMPLETE | Uses cuisines from eligible actual restaurants and applies the selected filter. |
+| Intelligent filters | PARTIALLY COMPLETE | COMPLETE | Availability, cuisine, diet, spice range, price range, rating and ETA work together. |
+| Exact dataset | PARTIALLY COMPLETE | COMPLETE | Byte-for-byte archive match and 3,120-fieldset production fingerprint checks. See [dataset verification](DATASET_VERIFICATION.md). |
+| Neon database | COMPLETE | COMPLETE | Existing production database and additive migrations. |
+| Production Gemini | COMPLETE | COMPLETE | Configured Gemini 3.5 Flash-Lite. See verified production release details below. |
+| Public deployment | COMPLETE | COMPLETE | Existing Vercel Hobby deployment and production URL. |
+| Public MCP | COMPLETE | COMPLETE | See release smoke below and the prior full exercise of all eight tools. |
+| Desktop and mobile | COMPLETE | COMPLETE | Playwright passed each viewport against the updated app and an isolated daytime clock. |
+| Documentation | PARTIALLY COMPLETE | COMPLETE | README, architecture, deployment notes, database audit, developer report and demo walkthrough. |
+
+The competition's own requirements take priority over the optional expansion. Historical tests, evaluations, screenshots and commits are preserved. The diff contains three additive migrations for reset credentials, notifications and conversation tracking.

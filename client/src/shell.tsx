@@ -3,6 +3,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react
 import { ArrowRight, BadgeCheck, ChevronRight, Clock3, Code2, Compass, Menu, MessageCircle, Package, Pause, Play, Plus, ShoppingBag, Sparkles, UserRound, Utensils, X } from "lucide-react";
 import { api, messageFor, statusLabel } from "./api.js";
 import { useStore } from "./state.js";
+import { Notifications } from "./notifications.js";
 
 export const foodPhoto = "/images/paneer-bowl.png";
 const heroPhotos = [
@@ -102,17 +103,24 @@ export function Protected({ allowIncomplete = false }: { allowIncomplete?: boole
 export type Recent = { id: string; title: string };
 export function Shell() {
   const { user, cart, active, setUser } = useStore();
-  const [recent, setRecent] = useState<Recent[]>([]);
+  const [recent, setRecent] = useState<{ owner: string; chats: Recent[] }>();
   const [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
+  const owner = user?.id;
+  const chats = recent && recent.owner === owner ? recent.chats : [];
   useEffect(() => {
-    function refresh() { void api<{ chats: Recent[] }>("/api/chats").then(data => setRecent(data.chats)).catch(() => undefined); }
+    if (!owner) return;
+    let current = true;
+    function refresh() {
+      if (!owner) return;
+      void api<{ chats: Recent[] }>("/api/chats").then(data => { if (current) setRecent({ owner, chats: data.chats }); }).catch(() => undefined);
+    }
     refresh();
     window.addEventListener("twiggy:chats", refresh);
-    return () => window.removeEventListener("twiggy:chats", refresh);
-  }, []);
+    return () => { current = false; window.removeEventListener("twiggy:chats", refresh); };
+  }, [owner]);
   const nav = [[MessageCircle, "/genie", "Genie chat"], [Compass, "/explore", "Explore restaurants"], [Package, "/orders", "Order history"],
     [UserRound, "/profile", "Profile & preferences"], [Code2, "/integration", "MCP integration"]] as const;
   const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
@@ -123,8 +131,8 @@ export function Shell() {
       <Link to="/genie?new=1" className="button new-chat" onClick={() => setMenu(false)}><Plus size={18} /> New chat</Link>
       <nav aria-label="Workspace">{nav.map(([Icon, to, label]) => <NavLink key={to} to={to} onClick={() => setMenu(false)}>
         <Icon size={18} />{label}</NavLink>)}</nav>
-      {recent.length > 0 && <div className="recent"><span className="eyebrow">Recent conversations</span>
-        {recent.slice(0, 7).map(chat => <NavLink onClick={() => setMenu(false)} key={chat.id} to={`/genie/${chat.id}`}>{chat.title}</NavLink>)}</div>}
+      {chats.length > 0 && <div className="recent"><span className="eyebrow">Recent conversations</span>
+        {chats.slice(0, 7).map(chat => <NavLink onClick={() => setMenu(false)} key={chat.id} to={`/genie/${chat.id}`}>{chat.title}</NavLink>)}</div>}
       <div className="sidebar-foot"><span className="avatar">{user?.name.slice(0, 1).toUpperCase()}</span>
         <div><b>{user?.name}</b><button className="quiet" onClick={async () => {
           try { await api("/api/auth/logout", "POST"); setUser(null); navigate("/"); }
@@ -139,6 +147,7 @@ export function Shell() {
         <div className="workspace-actions">
           {active && <Link className="active-order" to={`/orders/${active.order_id}`}><span />{statusLabel(active.status)}</Link>}
           <span className="demo-tag">Simulated delivery</span>
+          {user && <Notifications key={user.id} />}
           <Link className={`cart-link ${location.pathname === "/cart" ? "selected" : ""}`} to="/cart" aria-label={`Cart, ${count} items`}><ShoppingBag size={18} /><span>{count}</span></Link>
         </div>
       </header>

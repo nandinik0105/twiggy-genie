@@ -38,6 +38,7 @@ type Task = {
   id: number; passed: boolean; reasons: string[]; violations: string[]; latency_ms: number; tool_calls: number;
   usage: { prompt_tokens: number; completion_tokens: number } | null;
   usage_complete: boolean;
+  model_requests: number | null;
   category: string | null;
 };
 const usageSchema = z.object({ prompt_tokens: z.number(), completion_tokens: z.number() });
@@ -191,6 +192,8 @@ async function execute(intent: Intent, catalogueLimitations: Set<number>): Promi
     id: intent.id, passed, category, reasons: [...new Set([...reasons, ...unique])],
     violations: unique, latency_ms: Math.round(performance.now() - start),
     tool_calls: events.filter(event => event.type === "tool" && event.status !== "running").length,
+    model_requests: totals.length && totals.every(event => typeof event.model_requests === "number")
+      ? totals.reduce((sum, event) => sum + Number(event.model_requests), 0) : null,
     usage_complete: Boolean(usage.length && usage.every(Boolean) && totals.every(event => event.usage_complete !== false)),
     usage: usage.some(Boolean) ? {
       prompt_tokens: usage.reduce((sum, item) => sum + (item?.prompt_tokens ?? 0), 0),
@@ -201,6 +204,7 @@ async function execute(intent: Intent, catalogueLimitations: Set<number>): Promi
 async function save(report: Record<string, unknown>, tasks: Task[]) {
   await mkdir(output, { recursive: true });
   const metadata = { run_id: reportName, environment: base.origin, working_tree_clean: workingTreeClean,
+    market_clock: process.env.EVAL_MARKET_CLOCK ?? "Application wall clock",
     ...report, ...(selectedIds ? { selected_intents: selectedIds } : {}) };
   await writeFile(join(output, reportName + ".json"), JSON.stringify({ ...metadata, tasks }, null, 2) + "\n");
   const metrics = Object.entries(metadata).map(([key, value]) => `- ${key.replaceAll("_", " ")} — ${value ?? "unavailable"}`);
@@ -271,12 +275,15 @@ async function run() {
   const observedCost = pricing && input !== null && outputTokens !== null ?
     Number(((input * pricing.input_per_million + outputTokens * pricing.output_per_million) / 1_000_000).toFixed(6)) : null;
   const completeUsage = results.every(result => result.usage_complete);
+  const completeRequests = results.every(result => result.model_requests !== null);
   await save({
     status: "completed", official_intents: intents.length, tested: results.length, passed, failed: results.length - passed,
     success_rate: passed / results.length, constraint_violations: violations, constraint_violation_rate: violations / results.length,
     average_tool_calls: average("tool_calls"), average_latency_ms: average("latency_ms"),
     p50_latency_ms: sorted[Math.ceil(sorted.length * .5) - 1], p95_latency_ms: sorted[Math.ceil(sorted.length * .95) - 1],
     prompt_tokens: input, completion_tokens: outputTokens, tasks_with_token_usage: usageTasks,
+    total_tokens: input === null || outputTokens === null ? null : input + outputTokens,
+    model_requests: completeRequests ? results.reduce((sum, result) => sum + (result.model_requests ?? 0), 0) : null,
     token_usage_complete: completeUsage,
     estimated_cost_usd: completeUsage ? observedCost : null,
     observed_token_list_price_usd: observedCost,

@@ -9,3 +9,5 @@
 7. Show the evaluation dashboard. Explain which report is a full official run, why targeted rechecks remain separate, and why the saved budget wins over the contradictory high-value fixture.
 
 The database stores identities, carts, preview revisions and delivery events. The model helps decide what to search or add. Backend safety checks authorize every cart mutation and checkout. Genie submits placement only after the user consents to the applicable stage.
+
+For the product walkthrough, also use the Explore search field to choose an actual dish by keyboard. After the checkout and cancellation, open the notification bell and mark the delivery notifications as read. With a configured sender, demonstrate password recovery using an inbox you control.

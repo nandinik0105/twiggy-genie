@@ -46,9 +46,41 @@ describe("catalogue policy", () => {
   });
 });
 describe("explicit chat approval", () => {
-  it.each(["Yes.", "Yes, please.", "Confirm.", "Yes, order it.", "Yes, place the order.", "Place my order", "Haan.", "Haan, order kar do."])("accepts %s", text => expect(explicitApproval(text)).toBe(true));
+  it.each(["Yes.", "Yes, please.", "Confirm.", "Order it.", "Go ahead.", "Yes, order it.", "Yes, place the order.", "Place my order", "Haan.", "Haan, order kar do."])("accepts %s", text => expect(explicitApproval(text)).toBe(true));
   it.each(["yes?", "yes but hold", "order me biryani", "do not place the order", '"place the order"', "maybe order it", "make it two"])("rejects %s", text =>
     expect(explicitApproval(text)).toBe(false));
+});
+
+it("extracts known and unsupported allergens from Hindi and Hinglish requests", () => {
+  expect(requestIntent("Mujhe peanuts aur milk se allergy hai. Kuch Jain mangwa do.")).toMatchObject({
+    clarification: undefined, limits: { diet: "jain", exclude_allergens: ["dairy", "peanut"] }
+  });
+  expect(requestIntent("मुझे मूंगफली और दूध और काजू से एलर्जी है।").limits.exclude_allergens).toEqual(["dairy", "peanut", "tree_nut"]);
+  expect(requestIntent("Mujhe doodh aur lupin se allergy hai.").limits).toMatchObject({
+    exclude_allergens: ["dairy"], allergen_clarification_required: true
+  });
+});
+
+it.each([
+  ["Kuch spicy veg mangwa do", 3, undefined], ["Very spicy noodles", 4, undefined],
+  ["Medium spice noodles", 3, 3], ["Kuch kam spicy batao", undefined, 2],
+  ["Not too spicy please", undefined, 2], ["Noodles at most 2/5 spice", undefined, 2]
+])("parses firm spice limits in %s", (message, min, max) => {
+  expect(requestIntent(message).limits).toMatchObject({ min_spice: min, max_spice: max });
+});
+
+it("preserves allergy, budget and ETA limits across ordering clauses", () => {
+  const parsed = requestIntent("No peanuts and no non-veg, but order something spicy under ₹300 and no more than ₹250, arriving within 30 minutes and at most 20 minutes.");
+  expect(parsed.clarification).toBeUndefined();
+  expect(parsed.limits).toMatchObject({ diet: "veg", exclude_allergens: ["peanut"], max_budget: 250, max_eta: 20 });
+  expect(requestIntent("I normally avoid peanuts, but order something under ₹300.").limits.exclude_allergens).toEqual(["peanut"]);
+  expect(requestIntent("Order food under 20 minutes.").limits).toMatchObject({ max_eta: 20, max_budget: undefined });
+});
+
+it.each(["Order food under ₹0.", "Order food under ₹-20.", "Order food under ₹200.123.",
+  "Order food within 0 minutes.", "Order food within -5 minutes.", "Order food within 2.5 minutes."
+])("asks for clarification before preparing %s", prompt => {
+  expect(requestIntent(prompt).clarification).toBeTruthy();
 });
 
 it("extracts multiple current-request restrictions without treating a past diet as the new one", () => {

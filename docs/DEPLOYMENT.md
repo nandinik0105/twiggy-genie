@@ -26,7 +26,7 @@
 
 5. Redeploy to Production after saving the variables. Check the public production URL, `/health`, `/ready`, and `/api/cities` before live testing. Run Genie on that exact origin. Use the same origin plus `/mcp` in the official MCP Inspector with a fresh evaluation bearer token.
 
-Vercel serves the built Vite frontend and routes HTTP API requests to the Express Function. Genie uses the MCP SDK's in-process transport within a Function invocation. External clients continue to use authenticated Streamable HTTP. Order progression is calculated from durable timestamps when API and tracking requests read orders. Tracking streams reconnect periodically.
+Vercel serves the built Vite frontend and routes HTTP API requests to the Express Function. Genie and external clients use authenticated Streamable HTTP. Genie connects to `/mcp` at the configured `APP_BASE_URL` with a short-lived bearer session for the current user. Order progression is calculated from durable timestamps when API and tracking requests read orders. Tracking streams reconnect periodically.
 
 The production origin is `https://twiggy-genie-eight-beige.vercel.app`. Use that origin for browser testing and append `/mcp` for the official SDK or MCP Inspector. Set the evaluation target in PowerShell before running the official suite from the repository.
 
@@ -69,3 +69,9 @@ Record the deployment URL, the exact MCP URL, and the verified commit in the dev
 ## Competition availability
 
 Free Render web services can sleep and cold-start. Render's free PostgreSQL expires after 30 days, which is shorter than the competition window from December 24, 2026 to January 31, 2027. Use a separately managed database and verify the chosen hosting plan covers the required period. Account access and any paid plan require the owner's decision. [Render free-service limits](https://render.com/docs/free).
+
+## Optional password recovery and weather
+
+For production recovery email, add a domain you control to Resend and publish its DNS records. After Resend shows the domain as verified, create a sending API key and add it as sensitive Production variable `RESEND_API_KEY`. Set `PASSWORD_RESET_FROM` to a sender on the verified domain, for example `Twiggy Genie <no-reply@your-domain>`. Redeploy. Test delivery with an account whose mailbox you control. `PASSWORD_RESET_TTL_MINUTES` defaults to 15. The production app uses the exact configured HTTPS origin in links. [Resend email API](https://resend.com/features/email-api).
+
+The competition demo uses the free non-commercial Open-Meteo feed. Set `WEATHER_ENABLED=false` to disable it without affecting ordering. Readiness reports whether recovery and weather are configured. Live delivery and provider reachability are checked separately. [Open-Meteo API terms](https://open-meteo.com/en/terms).

@@ -19,6 +19,14 @@ test("onboarding, checkout, tracking, memory and account switching", async ({ pa
   }
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Explore restaurants" }).click();
   await page.getByLabel("Availability").selectOption("false");
+  const search = page.getByRole("combobox", { name: "Search", exact: true });
+  await search.fill("Chaat Hub 1");
+  await expect(page.getByRole("option", { name: /Chaat Hub 1/ }).first()).toBeVisible();
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/explore\/R001/);
+  await page.getByRole("link", { name: "Explore restaurants" }).last().click();
+  await page.getByLabel("Availability").selectOption("false");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(page.getByRole("link", { name: "See menu" }).first()).toBeVisible();
   await page.goto("/explore/R001");
@@ -37,6 +45,13 @@ test("onboarding, checkout, tracking, memory and account switching", async ({ pa
   await expect(page.getByRole("heading", { name: "Delivery timeline" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel simulated order" }).click();
   await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toBeVisible();
+  const bell = page.getByRole("button", { name: /Notifications, [1-9]\d* unread/ });
+  await expect(bell).toBeVisible({ timeout: 12_000 });
+  await bell.click();
+  const notifications = page.getByRole("region", { name: "Order notifications" });
+  await expect(notifications.getByRole("link", { name: "Your order was cancelled" })).toBeVisible();
+  await notifications.getByRole("button", { name: "Mark all as read" }).click();
+  await expect(page.getByRole("button", { name: "Notifications, 0 unread" })).toBeVisible();
   await expect(other.getByText("Your cart is empty")).toBeVisible({ timeout: 12_000 });
   await page.goto("/profile");
   const useMemory = page.getByRole("checkbox", { name: "Use completed orders for recommendations" });
