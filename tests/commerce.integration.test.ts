@@ -285,25 +285,35 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     testUsers.add(registered.body.id);
     const saved = { RESEND_API_KEY: config.RESEND_API_KEY, PASSWORD_RESET_FROM: config.PASSWORD_RESET_FROM };
     Object.assign(config, { RESEND_API_KEY: "mock-provider-key", PASSWORD_RESET_FROM: "Genie <no-reply@example.test>" });
-    const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const send = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("{}", { status: 503 }))
+      .mockResolvedValue(new Response("{}", { status: 200 }));
     try {
       const recovery = (address: string) => request(server).post("/api/auth/forgot-password").send({ email: address });
       const [known, unknown] = await Promise.all([recovery(email), recovery("unknown@example.test")]);
       expect(known.status).toBe(200);
       expect(unknown.status).toBe(200);
       expect(known.body).toEqual(unknown.body);
-      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledTimes(2);
       const [endpoint, options] = send.mock.calls[0];
       expect(endpoint).toBe("https://api.resend.com/emails");
+      const [, retry] = send.mock.calls[1];
+      expect(new Headers(retry?.headers).get("Idempotency-Key")).toBe(new Headers(options?.headers).get("Idempotency-Key"));
+      expect(new Headers(options?.headers).get("Idempotency-Key")).toMatch(/^password-reset\//);
+      expect(retry?.body).toBe(options?.body);
       const envelope = JSON.parse(String(options?.body));
       expect(envelope.to).toEqual([email]);
       const resetUrl = new URL(envelope.text.split("\n\n")[1]);
       expect(resetUrl.origin).toBe(new URL(config.APP_BASE_URL).origin);
       expect(resetUrl.pathname).toBe("/reset-password");
       expect(resetUrl.search).toBe("");
+      expect(envelope.html).toContain(`href="${resetUrl.href}"`);
+      expect(envelope.html).toContain("Reset password");
       const token = resetUrl.hash.slice(1);
       const stored = await db.passwordReset.findUniqueOrThrow({ where: { tokenHash: digest(token) } });
       expect(stored.tokenHash).not.toBe(token);
+      expect((await recovery(email)).body).toEqual(unknown.body);
+      expect(send).toHaveBeenCalledTimes(2);
       const reset = (value: string, confirm = newPassword) => request(server).post("/api/auth/reset-password")
         .send({ token: value, password: newPassword, confirm_password: confirm });
       await reset("invalid").expect(400);
@@ -321,7 +331,7 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
       send.mockRestore();
       Object.assign(config, saved);
     }
-  }, 15_000);
+  }, 20_000);
   it("requires credentials and rejects expired sessions and untrusted origins", async () => {
     await request(server).get("/api/cart").expect(401);
     await request(server).post("/mcp").set(auth("x".repeat(43))).send({}).expect(401);
