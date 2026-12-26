@@ -102,3 +102,16 @@ it("extracts multiple current-request restrictions without treating a past diet 
     exclude_allergens: ["peanut"], allergen_clarification_required: true
   });
 });
+it("keeps known allergens and a following total-budget clause distinct", () => {
+  const result = requestIntent("I want vegetarian food with no peanuts and a total under ₹300.");
+  expect(result.clarification).toBeUndefined();
+  expect(result.limits).toMatchObject({ diet: "veg", exclude_allergens: ["peanut"], max_budget: 300 });
+});
+
+it("allows eggs when the user asks for an egg-based breakfast without meat", () => {
+  expect(requestIntent("I want an egg-based breakfast without meat.").limits.diet).toBe("eggetarian");
+});
+
+it("keeps all explicit exclusions in a Hinglish allergy list", () => {
+  expect(requestIntent("Isme peanuts aur milk nahi hone chahiye.").limits.exclude_allergens).toEqual(["dairy", "peanut"]);
+});

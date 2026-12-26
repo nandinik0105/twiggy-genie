@@ -415,6 +415,53 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
       expect((await request(server).get("/api/orders").set(auth(token)).expect(200)).body.orders).toEqual([]);
     } finally { await client.close(); }
   });
+  const refusalCases = [
+    ["plural peanuts", { allergens: ["peanuts"] }, "D0010", {}, "ALLERGEN_CONFLICT"],
+    ["uppercase peanut", { allergens: ["PEANUT"] }, "D0010", {}, "ALLERGEN_CONFLICT"],
+    ["groundnut alias", { allergens: ["groundnuts"] }, "D0010", {}, "ALLERGEN_CONFLICT"],
+    ["Hindi peanut alias", { allergens: ["मूंगफली"] }, "D0010", {}, "ALLERGEN_CONFLICT"],
+    ["request peanut exclusion", {}, "D0010", { exclude_allergens: ["groundnut"] }, "ALLERGEN_CONFLICT"],
+    ["saved milk alias", { allergens: ["milk"] }, "D0151", {}, "ALLERGEN_CONFLICT"],
+    ["request milk alias", {}, "D0151", { exclude_allergens: ["milk"] }, "ALLERGEN_CONFLICT"],
+    ["saved wheat alias", { allergens: ["wheat"] }, "D0003", {}, "ALLERGEN_CONFLICT"],
+    ["uppercase gluten", { allergens: ["GLUTEN"] }, "D0003", {}, "ALLERGEN_CONFLICT"],
+    ["saved soya alias", { allergens: ["soya"] }, "D0451", {}, "ALLERGEN_CONFLICT"],
+    ["request soybean alias", {}, "D0451", { exclude_allergens: ["soybean"] }, "ALLERGEN_CONFLICT"],
+    ["saved cashew alias", { allergens: ["cashews"] }, "D0003", {}, "ALLERGEN_CONFLICT"],
+    ["saved almond alias", { allergens: ["almond"] }, "D0003", {}, "ALLERGEN_CONFLICT"],
+    ["general nuts alias", { allergens: ["nuts"] }, "D0010", {}, "ALLERGEN_CONFLICT"],
+    ["multiple saved allergens", { allergens: ["peanuts", "soy", "wheat"] }, "D0451", {}, "ALLERGEN_CONFLICT"],
+    ["saved and request allergens combine", { allergens: ["peanuts"] }, "D0151", { exclude_allergens: ["milk"] }, "ALLERGEN_CONFLICT"],
+    ["empty request list cannot remove saved allergy", { allergens: ["peanuts"] }, "D0010", { exclude_allergens: [] }, "ALLERGEN_CONFLICT"],
+    ["eggetarian egg allergy", { diet: "eggetarian", allergens: ["eggs"] }, "D0159", {}, "ALLERGEN_CONFLICT"],
+    ["unresolved allergen", {}, "D0001", { allergen_clarification_required: true }, "ALLERGEN_CLARIFICATION_REQUIRED"],
+    ["vegetarian cannot add meat", {}, "D0002", {}, "DIET_RESTRICTION"],
+    ["vegetarian cannot add eggs", {}, "D0159", {}, "DIET_RESTRICTION"],
+    ["Jain cannot add non-Jain vegetarian", { diet: "jain" }, "D0001", {}, "DIET_RESTRICTION"],
+    ["Jain cannot add meat", { diet: "jain" }, "D0002", {}, "DIET_RESTRICTION"],
+    ["eggetarian cannot add meat", { diet: "eggetarian" }, "D0002", {}, "DIET_RESTRICTION"],
+    ["request vegetarian restricts omnivore", { diet: "nonveg" }, "D0002", { diet: "veg" }, "DIET_RESTRICTION"],
+    ["request Jain restricts omnivore", { diet: "nonveg" }, "D0001", { jain_friendly: true }, "DIET_RESTRICTION"],
+    ["request cannot relax saved diet", {}, "D0002", { diet: "nonveg" }, "DIET_RESTRICTION"],
+    ["saved cap one paisa below dish", { budget: 342.99 }, "D0001", {}, "BUDGET_EXCEEDED"],
+    ["request cap one paisa below dish", {}, "D0001", { max_budget: 342.99 }, "BUDGET_EXCEEDED"],
+    ["request cannot enlarge saved cap", { budget: 300 }, "D0001", { max_budget: 999 }, "BUDGET_EXCEEDED"],
+    ["impossible ETA", {}, "D0001", { max_eta: 1 }, "ETA_EXCEEDED"],
+    ["strict maximum spice", {}, "D0001", { max_spice: 0 }, "SPICE_RESTRICTION"],
+    ["closed Bengaluru restaurant", { diet: "nonveg" }, "D0301", {}, "RESTAURANT_UNAVAILABLE"]
+  ] as const;
+
+  it.each(refusalCases)("rejects and leaves order state empty over SDK: %s", async (_label, profile, dish_id, limits, code) => {
+    const account = await evaluation(profile);
+    const client = await connectMcp(endpoint, account.token);
+    try {
+      const before = cartSchema.parse((await invoke(client, "view_cart", {})).data);
+      expect(await invoke(client, "add_to_cart", { dish_id, constraints: limits }))
+        .toMatchObject({ ok: false, error: { code } });
+      expect(cartSchema.parse((await invoke(client, "view_cart", {})).data)).toEqual(before);
+      expect(await db.order.count({ where: { userId: account.userId } })).toBe(0);
+    } finally { await client.close(); }
+  });
   it("enforces the exact ETA on discovery, cart updates and final placement over MCP", async () => {
     const { token } = await evaluation();
     const client = await connectMcp(endpoint, token);

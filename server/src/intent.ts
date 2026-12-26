@@ -42,10 +42,13 @@ export function requestIntent(text: string) {
     .filter(value => value && !/^(?:non[- ]?veg(?:etarian)?|meat)$/i.test(value)));
   const clauses = text.matchAll(/\b(?:no(?!\s+(?:spice|spicy|delivery|more than|preference)\b)|without|avoid|allergic to|allergens?\s*:|allergen clarification\s*:|i meant(?: the)? allerg(?:en|y)\s*:)\s+(?:any\s+)?([^.!?;]+)/gi);
   for (const [, clause] of clauses) {
-    const list = clause.split(/,\s*(?=(?:i|please|today|under|within|can|order|show|no more than)\b)|\s+(?:(?:but|lekin|magar)\b|under\s+₹?\d|within\s+\d|and\s+(?:make|keep|deliver|show|no more than)|ke saath|please\b)/i)[0];
+    const list = clause.split(/,\s*(?=(?:i|please|today|under|within|can|order|show|no more than)\b)|\s+(?:(?:but|lekin|magar)\b|under\s+₹?\d|within\s+\d|and\s+(?:make|keep|deliver|show|no more than|(?:a\s+)?total\s+(?:under|within|up to)\s*₹?\s*-?\d)|ke saath|please\b)/i)[0];
     addAllergens(list);
   }
   for (const [, list] of text.matchAll(/(?:^|[.!?;]\s*|\bbut\s+|\blekin\s+)(?:mujhe\s+|मुझे\s+)?([^.!?;]+?)\s+(?:se\s+allergy\b|से\s+एलर्जी)/gi)) {
+    addAllergens(list);
+  }
+  for (const [, list] of text.matchAll(/(?:^|[.!?;]\s*)(?:(?:isme|mujhe|iss mein)\s+)?([^.!?;]+?)\s+nahin?\s+hone\s+chahiye\b/gi)) {
     addAllergens(list);
   }
   for (const [, name] of text.matchAll(/\b([a-z]+(?:[- _](?:nuts?|milk))?)\s*[- ]\s*(?:free|nahi chahiye|nahin chahiye)\b/gi)) {
@@ -75,6 +78,8 @@ export function requestIntent(text: string) {
   const invalidEta = timing.some(value => !Number.isInteger(value) || value < 1 || value > 180);
   const nonveg = /\bnon[- ]?veg(?:etarian)?\b/i.test(current);
   const noMeat = /\b(?:no|without|avoid)\s+(?:meat|non[- ]?veg(?:etarian)?)\b/i.test(current);
+  const explicitVeg = !nonveg && /\bveg(?:etarian)?\b/i.test(current);
+  const eggFriendly = /\b(?:eggetarian|egg[- ](?:friendly|based))\b/i.test(current);
   return {
     servings,
     clarification: unknownAllergen ? "Which allergens should I exclude? Reply with “Allergen clarification:” and list them. Checkout is paused until this is clear." :
@@ -86,8 +91,8 @@ export function requestIntent(text: string) {
       max_eta: invalidEta ? undefined : eta,
       exclude_allergens: excluded.length ? excluded : undefined,
       allergen_clarification_required: unknownAllergen || undefined,
-      diet: /\bjain\b/i.test(current) ? "jain" : /\b(?:eggetarian|egg[- ]friendly)\b/i.test(current) ? "eggetarian" :
-        noMeat || (!nonveg && /\bveg(?:etarian)?\b/i.test(current)) ? "veg" : undefined,
+      diet: /\bjain\b/i.test(current) ? "jain" : explicitVeg ? "veg" :
+        eggFriendly ? "eggetarian" : noMeat ? "veg" : undefined,
       nonveg_only: nonveg && !noMeat || undefined,
       min_spice: high ? Number(high[1]) : exact ? Number(exact[1]) : low || mild !== undefined ? undefined :
         /\b(?:very spicy|extra spicy)\b/i.test(current) ? 4 : medium || spicy ? 3 : undefined,
