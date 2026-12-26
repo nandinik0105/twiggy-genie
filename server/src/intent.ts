@@ -1,11 +1,11 @@
 import { allergens, constraints, normalizeAllergen, quantity, rupees } from "../../shared/policy.js";
 
 export function explicitApproval(text: string) {
-  return /^(?:yes(?:,? please)?|confirm|confirm (?:the|my) order|(?:yes,? )?(?:please )?(?:place (?:the|my) order|order it)|go ahead|haan|(?:haan,? )?order kar do)[.!]?$/i.test(text.trim());
+  return /^(?:yes(?:,? please)?|confirm|confirm (?:the|my) order|(?:yes,? )?(?:please )?(?:place (?:the|my) order|order it)|go ahead|haan|(?:haan,? )?order kar do|हाँ|हां|(?:(?:हाँ|हां),?\s+)?ऑर्डर कर (?:दो|दीजिए))[.!।]?$/i.test(text.trim());
 }
 
 export const rejectsPreview = (text: string) =>
-  /^(?:no(?:,? thanks)?|nahin?|reject(?: (?:the|this) (?:order|preview))?|(?:do not|don't) (?:place|confirm) (?:the|this) order|never mind|cancel (?:this|the) preview)[.!]?$/i.test(text.trim());
+  /^(?:no(?:,? thanks)?|nahin?|reject(?: (?:the|this) (?:order|preview))?|(?:do not|don't) (?:place|confirm) (?:the|this) order|never mind|cancel (?:this|the) preview|नहीं|ऑर्डर मत करो)[.!।]?$/i.test(text.trim());
 export const resetsCart = (text: string) =>
   /^(?:please )?(?:start over|reset (?:my|the) order|clear (?:my|the) cart)[.!]?$/i.test(text.trim());
 export const clarifiesAllergy = (text: string) => /^(?:allergen clarification|i meant(?: the)? allerg(?:en|y))\s*:/i.test(text);

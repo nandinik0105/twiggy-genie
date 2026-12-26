@@ -108,6 +108,35 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     await request(server).get("/api/orders/" + order.order_id).set(auth(owner.token)).expect(200);
     expect((await request(server).get("/api/cart").set(auth(owner.token)).expect(200)).body).toEqual(cartBefore);
   });
+  it("accepts authenticated dictation as a draft and never submits an order or chat turn", async () => {
+    const { token, userId } = await evaluation();
+    const prior = { LLM_API_KEY: config.LLM_API_KEY, LLM_MODEL: config.LLM_MODEL, LLM_PROVIDER: config.LLM_PROVIDER };
+    Object.assign(config, { LLM_API_KEY: "mock-gemini-key-for-dictation-testing", LLM_MODEL: "gemini-3.5-flash-lite", LLM_PROVIDER: "gemini" });
+    const transcript = "दो dosa chahiye, peanuts मत डालना।";
+    const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify({ transcript }) }] } }]
+    }));
+    try {
+      const path = "/api/dictation";
+      await request(server).post(path).set("Content-Type", "audio/webm").send(Buffer.from("audio")).expect(401);
+      await request(server).post(path).set(auth(token)).send({ text: "Yes" }).expect(415);
+      await request(server).post(path).set(auth(token)).set("Content-Type", "audio/webm").send(Buffer.alloc(512 * 1024 + 1)).expect(413);
+      expect(provider).not.toHaveBeenCalled();
+      const response = await request(server).post(path).set(auth(token)).set("Content-Type", "audio/webm").send(Buffer.from("audio")).expect(200);
+      expect(response.body).toEqual({ transcript });
+      expect(provider).toHaveBeenCalledOnce();
+      const [endpoint, options] = provider.mock.calls[0];
+      expect(endpoint).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
+      const body = JSON.parse(String(options?.body));
+      expect(body.contents[0].parts[0].inlineData).toEqual({ mimeType: "audio/webm", data: Buffer.from("audio").toString("base64") });
+      expect(body.tools).toBeUndefined();
+      expect(await db.chat.count({ where: { userId } })).toBe(0);
+      expect(await db.order.count({ where: { userId } })).toBe(0);
+    } finally {
+      provider.mockRestore();
+      Object.assign(config, prior);
+    }
+  });
   it("browses the Pune catalogue after hours while open-only search and checkout enforce closing time", async () => {
     vi.setSystemTime(new Date("2026-12-23T19:00:00Z"));
     const { token } = await evaluation({ city: "Pune", budget: 3000 });

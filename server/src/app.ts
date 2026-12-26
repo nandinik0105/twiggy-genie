@@ -16,7 +16,7 @@ import {
 } from "./commerce.js";
 import { config, db } from "./config.js";
 import { AppError, failure } from "./errors.js";
-import { modelConfigured, modelStatus } from "./llm.js";
+import { modelConfigured, modelStatus, multilingualDictationConfigured, transcribeDictation } from "./llm.js";
 import { authorizeMcp, handleMcp, tools } from "./mcp.js";
 import { listNotifications, markNotificationsRead } from "./notifications.js";
 import { recommendations } from "./recommendations.js";
@@ -86,6 +86,21 @@ export function createApp({ mcpEndpoint }: { mcpEndpoint?: URL } = {}) {
     next();
   });
   const parseJson = express.json({ limit: "64kb" });
+  const parseDictation = express.raw({ type: ["audio/webm", "audio/ogg", "audio/mp4"], limit: "512kb", inflate: false });
+  app.post("/api/dictation", limiter(60), signed(async (req, res) => {
+    const mimeType = req.is(["audio/webm", "audio/ogg", "audio/mp4"]);
+    if (!mimeType) throw new AppError("INVALID_AUDIO_TYPE", "Use a supported audio recording.", 415);
+    await new Promise<void>((resolve, reject) => parseDictation(req, res, error => error ? reject(error) : resolve()));
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new AppError("AUDIO_REQUIRED", "No audio was received.", 400);
+    const controller = new AbortController();
+    const disconnect = () => controller.abort();
+    res.once("close", disconnect);
+    try {
+      const transcript = await transcribeDictation(req.body, mimeType === "audio/mp4" ? "audio/m4a" : mimeType,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]));
+      res.json({ transcript });
+    } finally { res.off("close", disconnect); }
+  }));
   app.all("/mcp", rateLimit({ windowMs: 15 * 60000, limit: 1500, standardHeaders: "draft-8", legacyHeaders: false,
     skip: req => ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip ?? "") }),
     authorizeMcp,
@@ -119,6 +134,7 @@ export function createApp({ mcpEndpoint }: { mcpEndpoint?: URL } = {}) {
   app.get("/api/integration", (_req, res) => res.json({
     endpoint: new URL("/mcp", config.APP_BASE_URL).href, tools: tools.map(({ name, description }) => ({ name, description })),
     model_configured: modelConfigured(),
+    multilingual_dictation: multilingualDictationConfigured(),
     model_status: modelStatus(),
     provider: config.LLM_PROVIDER,
     gemini_request_interval_ms: config.LLM_PROVIDER === "gemini" ? config.GEMINI_REQUEST_INTERVAL_MS : null,
@@ -358,7 +374,8 @@ export function createApp({ mcpEndpoint }: { mcpEndpoint?: URL } = {}) {
       return;
     }
     if (error?.type === "entity.too.large") {
-      res.status(413).json({ code: "REQUEST_TOO_LARGE", message: "Request body exceeds 64 KB." });
+      const message = req.path === "/api/dictation" ? "This recording is too large. Try a shorter request." : "Request body exceeds 64 KB.";
+      res.status(413).json({ code: "REQUEST_TOO_LARGE", message });
       return;
     }
     const { status, ...detail } = failure(error);

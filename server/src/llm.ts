@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { config } from "./config.js";
 import { AppError } from "./errors.js";
-import { geminiTurn, type GeminiPart } from "./gemini.js";
+import { geminiTranscript, geminiTurn, type GeminiPart } from "./gemini.js";
 
 const providers = {
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
@@ -14,6 +14,12 @@ export function modelStatus() {
   return "ready";
 }
 export const modelConfigured = () => modelStatus() === "ready";
+export const multilingualDictationConfigured = () => modelConfigured() && config.LLM_PROVIDER === "gemini" &&
+  /^gemini-3\.(?:1|5)-flash-lite$/.test(config.LLM_MODEL ?? "");
+export async function transcribeDictation(audio: Buffer, mimeType: string, signal: AbortSignal) {
+  if (!multilingualDictationConfigured()) throw new AppError("DICTATION_UNAVAILABLE", "Multilingual dictation is unavailable.", 503);
+  return geminiTranscript(config.LLM_API_KEY!, config.LLM_MODEL!, mimeType, audio, signal);
+}
 const googleToolMetadata = z.object({ google: z.object({ thought_signature: z.string().max(100000) }) });
 export type FunctionCall = {
   id: string;

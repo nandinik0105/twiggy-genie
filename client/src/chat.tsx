@@ -8,6 +8,7 @@ import { Notice, Spinner } from "./shell.js";
 import { CartPanel, RestaurantCard, type Restaurant } from "./shop.js";
 import { useStore, useTracking } from "./state.js";
 import { Recommendations } from "./recommendations.js";
+import { spokenLocale, useDictation } from "./dictation.js";
 
 type Pending = { stage: number; total: number; expires_at: string; revision: number };
 type ChatMessage = { id: string; role: string; content: string; traces?: Trace[] | null };
@@ -21,20 +22,6 @@ type Event =
   | { type: "catalogue"; data: { restaurants?: Restaurant[]; restaurant?: Restaurant } }
   | { type: "error"; message: string }
   | { type: "cart_changed" | "done" };
-interface Recognition {
-  lang: string;
-  interimResults: boolean;
-  start(): void;
-  stop(): void;
-  onend: () => void;
-  onerror: (event: { error: string }) => void;
-  onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-}
-const speechWindow = window as Window & {
-  SpeechRecognition?: new () => Recognition;
-  webkitSpeechRecognition?: new () => Recognition;
-};
-const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
 const suggestions = [
   { icon: Flame, title: "Spicy on a budget", text: "Find me something spicy under ₹300." },
   { icon: Clock3, title: "Quick lunch", text: "Find lunch that can arrive within 30 minutes." },
@@ -66,20 +53,26 @@ export function Chat() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [configured, setConfigured] = useState<boolean>();
-  const [recording, setRecording] = useState(false);
+  const [multilingual, setMultilingual] = useState<boolean>();
   const [voice, setVoice] = useState(false);
-  const [voiceLanguage, setVoiceLanguage] = useState("en-IN");
   const [drawer, setDrawer] = useState(false);
   const stream = useRef<AbortController | null>(null);
-  const recognition = useRef<Recognition | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const last = useRef<HTMLDivElement>(null);
   const routeChat = useRef(id);
   routeChat.current = id;
+  const { phase, automatic, dictate } = useDictation(JSON.stringify([user?.id, id, search.toString()]), multilingual === true,
+    message || chat?.messages.findLast(entry => entry.role === "user")?.content || "", phrase => {
+      setMessage(value => [value.trimEnd(), phrase].filter(Boolean).join(" ").slice(0, 2400));
+      input.current?.focus();
+    }, setError);
+  const recording = phase === "recording";
 
   useEffect(() => {
-    void api<{ model_configured: boolean }>("/api/integration").then(data => setConfigured(data.model_configured)).catch(() => undefined);
-    return () => { stream.current?.abort(); recognition.current?.stop(); };
+    void api<{ model_configured: boolean; multilingual_dictation?: boolean }>("/api/integration").then(data => {
+      setConfigured(data.model_configured); setMultilingual(Boolean(data.multilingual_dictation));
+    }).catch(() => setMultilingual(false));
+    return () => stream.current?.abort();
   }, []);
   useEffect(() => {
     let current = true;
@@ -107,25 +100,6 @@ export function Chat() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [drawer]);
-  function dictate() {
-    setError("");
-    if (recording) { recognition.current?.stop(); return; }
-    if (!Recognition) { setError("Speech recognition is unavailable in this browser. You can type your request."); return; }
-    try {
-      const speech = new Recognition();
-      recognition.current = speech;
-      speech.lang = voiceLanguage;
-      speech.interimResults = false;
-      speech.onresult = event => {
-        const phrase = Array.from(event.results).map(result => result[0]?.transcript ?? "").join(" ");
-        setMessage(value => [value, phrase].filter(Boolean).join(" "));
-        input.current?.focus();
-      };
-      speech.onerror = event => { setError(event.error === "not-allowed" ? "Microphone permission was denied. You can type your request." : "Speech recognition stopped. Try again or type your request."); setRecording(false); };
-      speech.onend = () => setRecording(false);
-      speech.start(); setRecording(true);
-    } catch (reason) { setError(messageFor(reason)); }
-  }
   async function send(text?: string, approval?: "confirm" | "confirm_high_value" | "reject") {
     if (busy || (!text?.trim() && !approval)) return;
     let chatId = id ?? chat?.id;
@@ -173,7 +147,7 @@ export function Chat() {
       if (!current()) return;
       if (!streamError && voice && "speechSynthesis" in window && finalText) {
         const speech = new SpeechSynthesisUtterance(finalText);
-        speech.lang = voiceLanguage;
+        speech.lang = spokenLocale(finalText);
         speechSynthesis.speak(speech);
       }
       window.dispatchEvent(new EventConstructor("twiggy:chats"));
@@ -185,7 +159,7 @@ export function Chat() {
     finally { if (current()) { stream.current = null; setBusy(false); } }
   }
   const EventConstructor = window.Event;
-  function submit(event: FormEvent) { event.preventDefault(); void send(message); }
+  function submit(event: FormEvent) { event.preventDefault(); if (phase === "idle") void send(message); }
   const preview = pending && !cartError && cart?.revision === pending.revision && cart.total === pending.total &&
     cart.safety_checks.every(check => check.ok) && !expired && Date.parse(pending.expires_at) > Date.now() ? pending : null;
   const orderId = order?.order_id ?? chat?.last_order_id ?? undefined;
@@ -195,9 +169,6 @@ export function Chat() {
   return <div className="genie-layout">
     <section className="chat-panel" aria-label="Genie conversation">
       <div className="chat-heading"><span className="genie-icon" aria-hidden="true"><Utensils size={19} strokeWidth={2.5} /></span><div><h2>Genie</h2><small>Food ordering assistant</small></div>
-        <select aria-label="Voice language" value={voiceLanguage} onChange={event => setVoiceLanguage(event.target.value)}>
-          <option value="en-IN">English</option><option value="hi-IN">Hindi</option>
-        </select>
         <button className={`icon voice-toggle ${voice ? "selected" : ""}`} disabled={!("speechSynthesis" in window)}
           aria-pressed={voice} aria-label="Toggle spoken replies" onClick={() => setVoice(!voice)}><Volume2 size={20} /></button>
         <button className="icon cart-mobile" aria-label="Open cart drawer" onClick={() => setDrawer(true)}><ShoppingBag size={20} /></button></div>
@@ -237,13 +208,21 @@ export function Chat() {
       </div>
       <div className="chat-composer">
         <Notice>{error || (configured === false ? "A model provider is required for Genie chat. Restaurant discovery and manual checkout are available." : "")}</Notice>
-        <form onSubmit={submit}><textarea ref={input} aria-label="Message Genie" placeholder="Tell Genie what you’re craving…" rows={2}
+        <form onSubmit={submit}><textarea ref={input} aria-label="Message Genie" placeholder="Type in English, Hindi, or Hinglish…" rows={2}
           value={message} onChange={event => setMessage(event.target.value)} maxLength={2400}
-          onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(message); } }} />
-          <button type="button" className={`icon ${recording ? "recording" : ""}`} aria-label={recording ? "Stop recording" : "Dictate request"} onClick={dictate}>
+          onKeyDown={event => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault(); if (phase === "idle") void send(message);
+            }
+          }} />
+          <button type="button" className={`icon ${recording ? "recording" : ""}`} aria-label={recording ? "Stop recording" : "Dictate request"}
+            title={automatic ? "Dictate in English, Hindi, or Hinglish with Gemini" : "Dictate using browser speech recognition"}
+            disabled={multilingual === undefined || phase === "starting" || phase === "transcribing"} onClick={() => void dictate()}>
             {recording ? <MicOff size={20} /> : <Mic size={20} />}</button>
-          <button className="button send" type="submit" aria-label="Send message" disabled={busy || !message.trim()}><Send size={19} /></button></form>
-        <p>{recording ? "Listening. Review the transcript before sending." : "Demo only · No payment or real delivery"}</p>
+          <button className="button send" type="submit" aria-label="Send message" disabled={busy || phase !== "idle" || !message.trim()}><Send size={19} /></button></form>
+        <p aria-live="polite">{phase === "transcribing" ? "Transcribing. Review your draft before sending." :
+          recording ? automatic ? "Listening in English, Hindi, or Hinglish. Gemini transcribes your recording." :
+            "Listening. Review the transcript before sending." : "Demo only · No payment or real delivery"}</p>
       </div>
     </section>
     <div className="desktop-cart"><CartPanel /></div>

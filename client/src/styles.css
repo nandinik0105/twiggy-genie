@@ -132,7 +132,7 @@ input[type=checkbox] { accent-color: var(--green); width: 16px; height: 16px; }
 .chat-panel { min-width: 0; display: flex; flex-direction: column; height: calc(100dvh - 65px); }
 .chat-heading { border-bottom: 1px solid var(--line); gap: .7rem; padding: .7rem 1.15rem; display: flex; align-items: center; background: #fcfbf3; }
 .genie-icon, .welcome-icon { display: grid; place-items: center; background: var(--green); color: #f4ce7b; width: 40px; height: 40px; border-radius: .8rem; }
-.chat-heading small { display: block; font-size: .73rem; }.chat-heading select { margin-left: auto; width: auto; max-width: 7rem; padding: .3rem .4rem; font-size: .78rem; }.selected { background: var(--soft); }
+.chat-heading small { display: block; font-size: .73rem; }.chat-heading .voice-toggle { margin-left: auto; }.selected { background: var(--soft); }
 .conversation { flex: 1; overflow: auto; padding: 1rem clamp(.8rem, 3vw, 2.75rem); display: flex; flex-direction: column; gap: .8rem; scroll-padding: 1rem; }
 .chat-welcome { margin: auto; width: min(100%, 570px); padding: 1rem 0; text-align: center; }.welcome-icon { width: 62px; height: 62px; margin: 0 auto 1.05rem; border-radius: 1.15rem; }
 .chat-welcome h1 { font-family: Georgia, serif; font-size: clamp(2.4rem, 5vw, 4.6rem); line-height: .99; letter-spacing: -.065em; margin: .45rem 0 .7rem; font-weight: 500; }

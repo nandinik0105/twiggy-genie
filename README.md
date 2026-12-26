@@ -6,7 +6,7 @@ Twiggy Genie is an India AI Open competition demo for finding food, checking it 
 - **Commerce** provides restaurant discovery, menus, a versioned cart, preview, checkout, cancellation, history and live simulated tracking.
 - **Genie Safety Shield** shows deterministic diet, declared allergen, budget, estimated delivery and availability checks.
 - **MCP** exposes the same commerce services over authenticated Streamable HTTP with typed input and output.
-- **Preferences** use prior completed orders when enabled and can be reset. Voice transcription is editable before sending. English and Hinglish use the same checkout rules.
+- **Preferences** use prior completed orders when enabled and can be reset. Type in English, Hindi, or Hinglish, or use the microphone to create an editable draft. When multilingual dictation is available, Gemini processes the audio clip. Review the transcript before sending.
 
 ## Screenshots
 

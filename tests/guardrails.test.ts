@@ -46,8 +46,8 @@ describe("catalogue policy", () => {
   });
 });
 describe("explicit chat approval", () => {
-  it.each(["Yes.", "Yes, please.", "Confirm.", "Order it.", "Go ahead.", "Yes, order it.", "Yes, place the order.", "Place my order", "Haan.", "Haan, order kar do."])("accepts %s", text => expect(explicitApproval(text)).toBe(true));
-  it.each(["yes?", "yes but hold", "order me biryani", "do not place the order", '"place the order"', "maybe order it", "make it two"])("rejects %s", text =>
+  it.each(["Yes.", "Yes, please.", "Confirm.", "Order it.", "Go ahead.", "Yes, order it.", "Yes, place the order.", "Place my order", "Haan.", "Haan, order kar do.", "हाँ।", "हां, ऑर्डर कर दो।"])("accepts %s", text => expect(explicitApproval(text)).toBe(true));
+  it.each(["yes?", "yes but hold", "order me biryani", "do not place the order", '"place the order"', "maybe order it", "make it two", "हाँ लेकिन अभी नहीं", "ऑर्डर मत करो।"])("rejects %s", text =>
     expect(explicitApproval(text)).toBe(false));
 });
 
