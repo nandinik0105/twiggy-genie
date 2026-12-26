@@ -2,7 +2,7 @@
 
 Twiggy Genie is an India AI Open competition project for finding food and placing a simulated order through chat or an external MCP client. It uses the official catalogue and checks diet, declared allergens, budget, delivery time and opening hours before checkout.
 
-[Live demo](https://twiggy-genie-eight-beige.vercel.app) · [MCP setup](#mcp-integration) · [Evaluation dashboard](https://twiggy-genie-eight-beige.vercel.app/evaluations) · [Competition audit and walkthrough](docs/FINAL_COMPETITION_READINESS.md)
+[Live demo](https://twiggy-genie-eight-beige.vercel.app) · [MCP setup](#mcp-integration) · [Evaluation dashboard](https://twiggy-genie-eight-beige.vercel.app/evaluations) · [Competition walkthrough](docs/DEVELOPER_REPORT.md#competition-walkthrough)
 
 ![Twiggy Genie landing page](docs/screenshots/landing.png)
 
@@ -66,7 +66,7 @@ Tool results include `ok` and typed `data` or an `error` with a code and message
 - Run `npm run test:browser` against the built app with Chrome available. Use `E2E_BASE_URL` to select the test origin.
 - Start the app with a real provider and run `npm run eval` during restaurant operating hours in Asia/Kolkata. Use `EVAL_BASE_URL` to select the target. Use `npm run eval -- --intents=2` for a targeted recheck. Full runs and rechecks each write timestamped JSON and Markdown output to `evals/results/`.
 
-The December 26 release run with Gemini 3.5 Flash-Lite passed **35/40 (87.5%)**, with **zero detected constraint violations**, 13.98 s mean latency and 25.03 s P95. The baseline passed **37/40 (92.5%)**. The release run began just after 11 p.m. in Kolkata. Intents 1 and 3 failed in that run. Intent 5 conflicts with its saved ₹400 cap, and the exact dishes in intents 15 and 29 are absent in the requested cities. The release report includes observed token usage and list-price value. Total cost is unavailable because usage was incomplete. [Release run](evals/results/official-2026-12-26T17-31-37-916Z-898b3831.md) · [Baseline](evals/results/official-2026-12-26T17-19-31-890Z-6b18b8db.md) · [Historical reports and rechecks](evals/results/)
+See the archived evaluation reports for run dates, environments, results, and targeted rechecks. [Historical reports and rechecks](evals/results/)
 
 ## Deployment and limitations
 

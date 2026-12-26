@@ -25,8 +25,6 @@ The optional features include preference memory with disable and reset controls,
 
 ## Development and evaluation history
 
-The final competition audit records the December 26 baseline and release runs, parser fixes, mobile Search regression, SDK checks, and a five-minute walkthrough. [Final competition audit](FINAL_COMPETITION_READINESS.md)
-
 | Milestone | Recorded evidence |
 |---|---|
 | Initial build, `978ef8f` | 27 automated tests and two browser checks. The first MCP attempt exposed a JSON Schema serialization issue. Tool schemas switched to plain wire shapes while backend policy retained normalization. [Initial 34/40 run](../evals/results/official.md) · [Helium baseline](../evals/results/helium-baseline.json) |
