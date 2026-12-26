@@ -55,10 +55,6 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
       setError("The passwords must match.");
       return;
     }
-    if (reset && new TextEncoder().encode(String(data.password)).byteLength > 72) {
-      setError("Use a shorter password. The limit is 72 bytes.");
-      return;
-    }
     setBusy(true); setError("");
     try {
       if (reset) {
@@ -78,7 +74,7 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
       <h1>{title}</h1>
       {step === "form" && <>
         {reset ? <>
-          <p>Use a unique password with at least 10 characters. A passphrase of several words works well.</p>
+          <p>Choose a password with at least 10 characters and at most 72 bytes.</p>
           <label>New password<input name="password" type={visible ? "text" : "password"} autoComplete="new-password"
             minLength={10} maxLength={72} required /></label>
           <label>Confirm password<input name="confirm_password" type={visible ? "text" : "password"} autoComplete="new-password"
@@ -86,8 +82,7 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
           <label className="checkbox"><input type="checkbox" checked={visible} onChange={event => setVisible(event.target.checked)} /> Show passwords</label>
         </> : <label>Account email<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>}
         <Notice>{error}</Notice>
-        <button className="button" disabled={busy}>{reset ? busy ? "Updating password…" : "Update password" :
-          busy ? "Sending reset link…" : "Send reset link"}</button>
+        <button className="button" disabled={busy}>{busy ? "Please wait…" : reset ? "Update password" : "Send reset link"}</button>
       </>}
       {step === "done" && <p role="status">{reset ? "Your previous sessions have ended. Sign in with your new password." :
         "If an account exists for this email address, a password-reset link will be sent."}</p>}

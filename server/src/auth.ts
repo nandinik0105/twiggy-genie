@@ -7,7 +7,6 @@ import { z } from "zod";
 import { paise, profileInput } from "../../shared/policy.js";
 import { config, db, transaction } from "./config.js";
 import { AppError, requireValue } from "./errors.js";
-import { recoveryEmail } from "./recovery-email.js";
 
 export const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 export const secret = () => randomBytes(32).toString("base64url");
@@ -83,20 +82,6 @@ export const passwordRecoveryConfigured = () => Boolean(config.RESEND_API_KEY?.t
 const recoveryToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const invalidReset = () => new AppError("RESET_INVALID", "This password reset link is invalid or has expired.", 400);
 
-async function sendRecoveryEmail(email: string, link: URL, requestId: string) {
-  const headers = { Authorization: "Bearer " + config.RESEND_API_KEY, "Content-Type": "application/json",
-    "Idempotency-Key": "password-reset/" + requestId };
-  const body = JSON.stringify({ from: config.PASSWORD_RESET_FROM, to: [email],
-    ...recoveryEmail(link, config.PASSWORD_RESET_TTL_MINUTES) });
-  const send = (timeout: number) => fetch("https://api.resend.com/emails", {
-    method: "POST", headers, body, signal: AbortSignal.timeout(timeout)
-  });
-  const first = await send(1500).catch(() => undefined);
-  if (first && first.status < 500) return first;
-  await delay(125);
-  return send(1250);
-}
-
 export async function requestPasswordReset(input: unknown) {
   const started = performance.now();
   const { email } = z.object({ email: emailAddress }).parse(input);
@@ -107,11 +92,10 @@ export async function requestPasswordReset(input: unknown) {
       const account = await tx.user.findUnique({ where: { email }, select: { id: true, passwordHash: true } });
       if (!account?.passwordHash) return null;
       const now = new Date();
-      const recent = await tx.passwordReset.findMany({
-        where: { userId: account.id, createdAt: { gt: new Date(now.getTime() - 60 * 60_000) } },
-        orderBy: { createdAt: "desc" }, take: 3, select: { createdAt: true }
+      const recent = await tx.passwordReset.findFirst({
+        where: { userId: account.id, createdAt: { gt: new Date(now.getTime() - 60_000) } }
       });
-      if (recent.length === 3 || recent.some(row => now.getTime() - row.createdAt.getTime() < 60_000)) return null;
+      if (recent) return null;
       const row = await tx.passwordReset.create({ data: { userId: account.id, tokenHash: digest(token),
         expiresAt: new Date(now.getTime() + config.PASSWORD_RESET_TTL_MINUTES * 60_000) } });
       return row;
@@ -119,7 +103,14 @@ export async function requestPasswordReset(input: unknown) {
     if (!reset) return;
     const link = new URL("/reset-password", config.APP_BASE_URL);
     link.hash = token;
-    const response = await sendRecoveryEmail(email, link, reset.id);
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST", signal: AbortSignal.timeout(2500),
+      headers: { Authorization: "Bearer " + config.RESEND_API_KEY, "Content-Type": "application/json",
+        "Idempotency-Key": "password-reset/" + reset.id },
+      body: JSON.stringify({ from: config.PASSWORD_RESET_FROM, to: [email], subject: "Reset your Twiggy Genie password",
+        text: "Open this link to choose a new password within " + config.PASSWORD_RESET_TTL_MINUTES + " minutes.\n\n" +
+          link.href + "\n\nIf you did not request a reset, you can ignore this email." })
+    });
     if (!response.ok) {
       console.warn(JSON.stringify({ event: "password_reset.delivery_failed", status: response.status }));
       return;
@@ -129,8 +120,7 @@ export async function requestPasswordReset(input: unknown) {
   } catch {
     console.warn(JSON.stringify({ event: "password_reset.request_failed" }));
   } finally {
-    // Pad requests for both registered and unknown addresses to cover a bounded delivery retry.
-    await delay(Math.max(0, 3300 - (performance.now() - started)));
+    await delay(Math.max(0, 2800 - (performance.now() - started)));
   }
 }
 

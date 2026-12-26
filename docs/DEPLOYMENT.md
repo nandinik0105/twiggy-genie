@@ -39,19 +39,7 @@ The included `render.yaml` runs the Express service with Node.js 24 and uses `/r
 
 ## Optional recovery email and weather
 
-In Resend, use a verified sending domain with click tracking disabled so reset links stay direct. Create a **Sending access** key restricted to that domain. In Vercel, add `RESEND_API_KEY` as a **Secret** for **Production** and set `PASSWORD_RESET_FROM` to an address on the same domain, with **Twiggy Genie** as the display name. Confirm `APP_BASE_URL` is the exact production HTTPS origin before deploying. [Resend key permissions](https://resend.com/docs/dashboard/api-keys/permissions) · [Vercel secret variables](https://vercel.com/docs/environment-variables/sensitive-environment-variables)
-
-For local recovery tests, use a process-scoped key and the same verified sender. In PowerShell, enter the key at a masked prompt before starting the app from that terminal.
-
-```powershell
-$env:RESEND_API_KEY = (New-Object System.Net.NetworkCredential('', (Read-Host 'Resend sending key' -AsSecureString))).Password
-$env:PASSWORD_RESET_FROM = Read-Host 'Verified sender, including the Twiggy Genie display name'
-npm start
-```
-
-`PASSWORD_RESET_TTL_MINUTES` defaults to 15. Check `/ready`, then use a dedicated account and an authorized mailbox to verify receipt, the reset link, and sign-in with the new password. Readiness reports configuration presence. Inbox delivery requires a real test.
-
-Set `WEATHER_ENABLED=false` to disable Open-Meteo weather while retaining meal recommendations. [Open-Meteo terms](https://open-meteo.com/en/terms)
+Verify a domain in Resend, set the sensitive `RESEND_API_KEY` and set `PASSWORD_RESET_FROM` to the verified sender. `PASSWORD_RESET_TTL_MINUTES` defaults to 15. Test recovery with a mailbox you control. Set `WEATHER_ENABLED=false` to disable Open-Meteo weather while retaining meal recommendations. [Resend](https://resend.com/features/email-api) · [Open-Meteo terms](https://open-meteo.com/en/terms)
 
 ## Local Windows credentials
 
