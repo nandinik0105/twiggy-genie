@@ -46,7 +46,6 @@ export function useCartEdit() {
 }
 export function DishRow({ dish, available = true, compact = false }: { dish: Dish; available?: boolean; compact?: boolean }) {
   const { edit, busy, error } = useCartEdit();
-  const [added, setAdded] = useState(false);
   const { cart } = useStore();
   const count = cart?.items.find(item => item.dish_id === dish.dish_id)?.quantity ?? 0;
   return <div className={`dish-row${compact ? " dish-compact" : ""}`}>
@@ -57,9 +56,10 @@ export function DishRow({ dish, available = true, compact = false }: { dish: Dis
       <Notice>{error}</Notice>
     </div>
     <div className="dish-price"><b>{money(dish.price)}</b><small><Clock3 size={13} /> {dish.estimated_delivery_minutes} min</small></div>
-    <button type="button" className="button secondary small dish-add" disabled={!available || busy} aria-label={`Add ${dish.name}`} onClick={async () => {
-      setAdded(await edit({ operation: "add", dish_id: dish.dish_id }));
-    }}>{added && count ? <Check size={17} /> : <Plus size={17} />} {count || (compact ? "" : "Add")}</button>
+    <button type="button" className="button secondary small dish-add" disabled={!available || busy} aria-label={`Add ${dish.name}`}
+      onClick={() => void edit({ operation: "add", dish_id: dish.dish_id })}>
+      <Plus size={17} aria-hidden="true" /> {count || (compact ? "" : "Add")}
+    </button>
   </div>;
 }
 export function RestaurantCard({ restaurant, compact = false }: { restaurant: Restaurant; compact?: boolean }) {
