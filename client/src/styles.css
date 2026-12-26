@@ -378,7 +378,7 @@ input[type=checkbox] { accent-color: var(--green); width: 16px; height: 16px; }
   .filters { grid-template-columns: minmax(0, 1fr); }
   .filter-actions .filter-toggle { display: inline-flex; }
   .filter-fields:not(.expanded) { display: none; }
-  .search-suggestions { width: 100%; }
+  .search-suggestions { position: static; width: 100%; margin-top: .4rem; }
   .dish-row:not(.dish-compact) { grid-template-columns: minmax(0, 1fr) auto auto; }
   .dish-row:not(.dish-compact) > .dish-icon { display: none; }
   .cart-panel .stepper button { width: 44px; height: 44px; }

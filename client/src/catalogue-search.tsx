@@ -45,11 +45,11 @@ export function CatalogueSearch({ filters, identity, owner, choose }: {
     return () => { window.clearTimeout(timeout); controller.abort(); };
   }, [filters, key, open, term]);
   useEffect(() => {
-    const outside = (event: PointerEvent) => {
+    const outside = (event: MouseEvent) => {
       if (event.target instanceof Node && !region.current?.contains(event.target)) setOpen(false);
     };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
+    document.addEventListener("click", outside);
+    return () => document.removeEventListener("click", outside);
   }, []);
   function select(option: SearchSuggestion | string) {
     const name = typeof option === "string" ? option : option.name;

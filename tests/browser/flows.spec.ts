@@ -49,8 +49,15 @@ test("onboarding, checkout, tracking, memory and account switching", async ({ pa
   await page.getByRole("link", { name: "Explore restaurants" }).last().click();
   await search.focus();
   await expect(page.getByRole("option", { name: "Chaat Hub 1", exact: true })).toBeVisible();
-  await search.press("Escape");
+  await search.fill("Chaat Hub");
+  await expect(page.getByRole("option", { name: /Chaat Hub 1/ }).first()).toBeVisible();
+  const filteredRestaurants = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/restaurants" && url.searchParams.get("query") === "Chaat Hub";
+  });
   await page.getByRole("button", { name: "Search" }).click();
+  expect((await filteredRestaurants).ok()).toBe(true);
+  await expect(page.getByRole("listbox", { name: "Search suggestions" })).toBeHidden();
   await expect(page.getByRole("link", { name: "See menu" }).first()).toBeVisible();
   await page.goto("/explore/R001");
   await expect(page.getByRole("heading", { name: "Menu", exact: true })).toBeVisible();
