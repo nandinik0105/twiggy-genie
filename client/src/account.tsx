@@ -32,7 +32,6 @@ export function Account({ signup }: { signup: boolean }) {
     {signup && <label>Name<input name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>}
     <label>Email<input name="email" type="email" required autoComplete="email" /></label>
     <label>Password<input name="password" type="password" required minLength={10} maxLength={72} autoComplete={signup ? "new-password" : "current-password"} /></label>
-    {!signup && <Link className="text-link" to="/forgot-password">Forgot password?</Link>}
     <Notice>{error}</Notice><button className="button" disabled={busy}>{busy ? "Please wait…" : signup ? "Create account" : "Log in"} <ArrowRight size={17} /></button>
     <p>{signup ? "Already have an account?" : "New to Twiggy Genie?"} <Link className="text-link" to={signup ? "/login" : "/signup"}
       state={location.state}>{signup ? "Log in" : "Sign up"}</Link></p>
