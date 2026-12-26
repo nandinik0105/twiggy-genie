@@ -12,6 +12,26 @@ export type Dish = z.output<typeof dishSchema>;
 export type Restaurant = z.output<typeof restaurantSchema>;
 type View = z.output<typeof previewSchema> | z.output<typeof stageSchema>;
 export type Edit = { operation: "add" | "set" | "remove" | "clear"; dish_id?: string; quantity?: number };
+
+function useCatalogueQuery<T>(path: string, profileKey: string, constraintsKey: string) {
+  const key = JSON.stringify([path, profileKey]);
+  const [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
+  useEffect(() => {
+    let current = true;
+    // Keep mounted results during a draft-constraint refresh for the same query and profile.
+    setResult(previous => previous?.key === key && previous.error ? { key, data: previous.data } : previous);
+    void api<T>(path).then(data => {
+      if (current) setResult({ key, data });
+    }).catch(reason => {
+      if (current) setResult(previous => ({
+        key, data: previous?.key === key ? previous.data : undefined, error: messageFor(reason)
+      }));
+    });
+    return () => { current = false; };
+  }, [key, path, constraintsKey]);
+  return result?.key === key ? result : undefined;
+}
+
 export function useCartEdit() {
   const { cart, setCart, refreshCart } = useStore();
   const [busy, setBusy] = useState(false);
@@ -37,7 +57,7 @@ export function DishRow({ dish, available = true, compact = false }: { dish: Dis
       <Notice>{error}</Notice>
     </div>
     <div className="dish-price"><b>{money(dish.price)}</b><small><Clock3 size={13} /> {dish.estimated_delivery_minutes} min</small></div>
-    <button className="button secondary small dish-add" disabled={!available || busy} aria-label={`Add ${dish.name}`} onClick={async () => {
+    <button type="button" className="button secondary small dish-add" disabled={!available || busy} aria-label={`Add ${dish.name}`} onClick={async () => {
       setAdded(await edit({ operation: "add", dish_id: dish.dish_id }));
     }}>{added && count ? <Check size={17} /> : <Plus size={17} />} {count || (compact ? "" : "Add")}</button>
   </div>;
@@ -63,11 +83,17 @@ export function Explore() {
   const [filterDraft, setFilterDraft] = useState("open_now=false");
   const [showFilters, setShowFilters] = useState(false);
   const [formVersion, setFormVersion] = useState(0);
-  const [rows, setRows] = useState<Restaurant[]>();
-  const [error, setError] = useState("");
   const [page, setPage] = useState(0);
   const [params, setParams] = useState("open_now=false");
   const draft = cart?.constraints;
+  const profileKey = JSON.stringify([user?.id, user?.profile?.revision]);
+  const constraintsKey = JSON.stringify(draft ?? {});
+  const query = new URLSearchParams(params);
+  query.set("offset", String(page * 9));
+  query.set("limit", "9");
+  const results = useCatalogueQuery<{ restaurants: Restaurant[] }>(`/api/restaurants?${query}`, profileKey, constraintsKey);
+  const rows = results?.data?.restaurants;
+  const error = results?.error;
   const restrictions = draft ? [
     draft.max_budget !== undefined && money(draft.max_budget) + " maximum",
     draft.max_eta !== undefined && draft.max_eta + " min maximum",
@@ -79,16 +105,6 @@ export function Explore() {
     draft.max_spice !== undefined && "Maximum spice " + draft.max_spice,
     draft.allergen_clarification_required && "Allergen clarification needed"
   ].filter(Boolean).join(" · ") : "";
-  useEffect(() => {
-    let current = true;
-    const query = new URLSearchParams(params);
-    query.set("offset", String(page * 9));
-    query.set("limit", "9");
-    setRows(undefined); setError("");
-    void api<{ restaurants: Restaurant[] }>(`/api/restaurants?${query}`).then(data => { if (current) setRows(data.restaurants); })
-      .catch(reason => { if (current) setError(messageFor(reason)); });
-    return () => { current = false; };
-  }, [params, page, user?.profile?.revision, cart?.revision]);
   function searchParams(target: HTMLFormElement | null) {
     const values = new URLSearchParams();
     if (target) for (const [key, value] of new FormData(target)) {
@@ -118,7 +134,7 @@ export function Explore() {
       setFilterDraft(next.toString());
     }}>
       <CatalogueSearch key={(user?.id ?? "") + ":" + formVersion} owner={user?.id ?? ""} filters={filterDraft}
-        identity={JSON.stringify([user?.id, user?.profile?.revision, cart?.revision])}
+        identity={JSON.stringify([profileKey, constraintsKey])}
         choose={option => {
           const next = searchParams(form.current);
           rememberSearch(user?.id ?? "", typeof option === "string" ? option : option.name);
@@ -182,18 +198,13 @@ export function Explore() {
 export function MenuPage() {
   const { id } = useParams();
   const [filters] = useSearchParams();
-  const query = filters.toString();
-  const [restaurant, setRestaurant] = useState<Restaurant>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let current = true;
-    setRestaurant(undefined); setError("");
-    const params = new URLSearchParams(query);
-    params.set("limit", "30");
-    void api<{ restaurant: Restaurant }>(`/api/restaurants/${id}/menu?` + params).then(data => { if (current) setRestaurant(data.restaurant); })
-      .catch(reason => { if (current) setError(messageFor(reason)); });
-    return () => { current = false; };
-  }, [id, query]);
+  const { user, cart } = useStore();
+  const params = new URLSearchParams(filters);
+  params.set("limit", "30");
+  const result = useCatalogueQuery<{ restaurant: Restaurant }>(`/api/restaurants/${id}/menu?${params}`,
+    JSON.stringify([user?.id, user?.profile?.revision]), JSON.stringify(cart?.constraints ?? {}));
+  const restaurant = result?.data?.restaurant;
+  const error = result?.error;
   return <section className="page-width narrow"><Link className="text-link back" to="/explore"><ArrowLeft size={17} /> Explore restaurants</Link>
     <Notice>{error}</Notice>{!restaurant && !error && <Spinner />}
     {restaurant && <><div className="page-heading"><span className="eyebrow">{restaurant.cuisine} · {restaurant.city}</span><h1>{restaurant.name}</h1>
