@@ -12,12 +12,30 @@ test("onboarding, checkout, tracking, memory and account switching", async ({ pa
   await page.getByLabel("Delivery address").fill("Competition test address");
   await page.getByRole("button", { name: "Continue to Genie" }).click();
   await expect(page.getByRole("heading", { name: "What sounds good, Browser?" })).toBeVisible();
+  const viewport = page.viewportSize()!;
+  const composer = page.getByRole("textbox", { name: "Message Genie" });
+  await expect(composer).toBeInViewport();
+  const openCart = page.getByRole("button", { name: /Open cart drawer/ });
+  if (await openCart.isVisible()) {
+    await openCart.click();
+    const drawer = page.getByRole("dialog", { name: "Cart" });
+    await expect(drawer.getByRole("heading", { name: "Genie Safety Shield" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(openCart).toBeFocused();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   await page.getByRole("button", { name: "Spicy on a budget" }).click();
   await expect(page.getByRole("textbox", { name: "Message Genie" })).toHaveValue("Find me something spicy under ₹300.");
   if (await page.getByRole("button", { name: "Open navigation" }).isVisible()) {
     await page.getByRole("button", { name: "Open navigation" }).click();
   }
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Explore restaurants" }).click();
+  const filters = page.getByRole("button", { name: "Filters", exact: true });
+  if (await filters.isVisible()) {
+    await expect(page.getByLabel("Availability")).toBeHidden();
+    await filters.click();
+  }
   await page.getByLabel("Availability").selectOption("false");
   const search = page.getByRole("combobox", { name: "Search", exact: true });
   await search.fill("Chaat Hub 1");
@@ -29,7 +47,6 @@ test("onboarding, checkout, tracking, memory and account switching", async ({ pa
   await search.focus();
   await expect(page.getByRole("option", { name: "Chaat Hub 1", exact: true })).toBeVisible();
   await search.press("Escape");
-  await page.getByLabel("Availability").selectOption("false");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(page.getByRole("link", { name: "See menu" }).first()).toBeVisible();
   await page.goto("/explore/R001");
@@ -42,10 +59,13 @@ test("onboarding, checkout, tracking, memory and account switching", async ({ pa
   await expect(other.getByRole("button", { name: "Preview order" })).toBeVisible();
   await page.getByRole("link", { name: "Cart, 1 items" }).click();
   await page.getByRole("button", { name: "Preview order" }).click();
+  await expect(page.getByRole("heading", { name: "Order ready to review" })).toBeVisible();
+  await expect(page.getByText("Total including fees")).toBeVisible();
   await page.getByRole("button", { name: /Confirm order/ }).click();
   await expect(page.getByRole("heading", { name: /Placed|Accepted|Preparing|Out for delivery|Delivered/ })).toBeVisible();
   const previousOrderPath = new URL(page.url()).pathname;
   await expect(page.getByRole("heading", { name: "Delivery timeline" })).toBeVisible();
+  await expect(page.locator(".delivery-steps [aria-current='step']")).toHaveCount(1);
   await page.getByRole("button", { name: "Cancel simulated order" }).click();
   await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toBeVisible();
   const bell = page.getByRole("button", { name: /Notifications, [1-9]\d* unread/ });

@@ -105,16 +105,41 @@ export function Shell() {
   const { user, cart, active, setUser } = useStore();
   const [recent, setRecent] = useState<{ owner: string; chats: Recent[] }>();
   const [menu, setMenu] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuClose = useRef<HTMLButtonElement>(null);
   const [notice, setNotice] = useState("");
   const [deleting, setDeleting] = useState<string>();
   const [deleteError, setDeleteError] = useState<{ owner: string; message: string }>();
   const location = useLocation();
+  const inGenie = location.pathname === "/genie" || location.pathname.startsWith("/genie/");
   const navigate = useNavigate();
   const owner = user?.id;
   const chats = recent && recent.owner === owner ? recent.chats : [];
   const requestVersion = useRef(0);
   const currentRoute = useRef({ owner, path: location.pathname });
   currentRoute.current = { owner, path: location.pathname };
+  useEffect(() => {
+    if (!menu) return;
+    menuClose.current?.focus();
+    const desktop = window.matchMedia("(min-width: 721px)");
+    const resize = () => { if (desktop.matches) setMenu(false); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenu(false);
+        requestAnimationFrame(() => menuButton.current?.focus());
+      }
+    };
+    desktop.addEventListener("change", resize);
+    window.addEventListener("keydown", escape);
+    return () => {
+      desktop.removeEventListener("change", resize);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [menu]);
+  function closeMenu() {
+    setMenu(false);
+    requestAnimationFrame(() => menuButton.current?.focus());
+  }
   useEffect(() => {
     if (!owner) return;
     let current = true;
@@ -153,9 +178,10 @@ export function Shell() {
     [UsersRound, "/groups", "Group orders"], [UserRound, "/profile", "Profile & preferences"], [Code2, "/integration", "MCP integration"]] as const;
   const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
   return <div className="app-shell">
-    <a className="skip" href="#main">Skip to content</a>
-    <aside className={`sidebar ${menu ? "open" : ""}`}><div className="sidebar-brand"><Brand />
-      <button className="icon mobile-only" aria-label="Close navigation" onClick={() => setMenu(false)}><X /></button></div>
+    <a className="skip" href="#main" inert={menu}>Skip to content</a>
+    <aside id="workspace-navigation" className={`sidebar ${menu ? "open" : ""}`}
+      role={menu ? "dialog" : undefined} aria-modal={menu || undefined} aria-label={menu ? "Workspace navigation" : undefined}><div className="sidebar-brand"><Brand />
+      <button ref={menuClose} className="icon mobile-only" aria-label="Close navigation" onClick={closeMenu}><X /></button></div>
       <Link to="/genie?new=1" className="button new-chat" onClick={() => setMenu(false)}><Plus size={18} /> New chat</Link>
       <nav aria-label="Workspace">{nav.map(([Icon, to, label]) => <NavLink key={to} to={to} onClick={() => setMenu(false)}>
         <Icon size={18} />{label}</NavLink>)}</nav>
@@ -174,19 +200,21 @@ export function Shell() {
           catch (error) { setNotice(messageFor(error)); }
         }}>Log out</button></div></div><Notice>{notice}</Notice>
     </aside>
-    {menu && <button className="scrim" aria-label="Close navigation" onClick={() => setMenu(false)} />}
-    <div className="workspace">
+    {menu && <div className="scrim" aria-hidden="true" onClick={closeMenu} />}
+    <div className={`workspace${inGenie ? " workspace-in-genie" : ""}`} inert={menu}>
       <header className="workspace-header">
-        <button className="icon mobile-only" onClick={() => setMenu(true)} aria-label="Open navigation"><Menu /></button>
+        <button ref={menuButton} className="icon mobile-only" onClick={() => setMenu(true)} aria-label="Open navigation"
+          aria-expanded={menu} aria-controls="workspace-navigation"><Menu /></button>
         <div className="location"><span>Delivery city</span><Link to="/profile">{user?.profile?.city}</Link></div>
         <div className="workspace-actions">
-          {active && <Link className="active-order" to={`/orders/${active.order_id}`}><span />{statusLabel(active.status)}</Link>}
+          {active && <Link className="active-order" to={`/orders/${active.order_id}`} aria-label={`Track order, ${statusLabel(active.status)}`}>
+            <Package size={18} aria-hidden="true" /><span>{statusLabel(active.status)}</span></Link>}
           <span className="demo-tag">Simulated delivery</span>
           {user && <Notifications key={user.id} />}
           <Link className={`cart-link ${location.pathname === "/cart" ? "selected" : ""}`} to="/cart" aria-label={`Cart, ${count} items`}><ShoppingBag size={18} /><span>{count}</span></Link>
         </div>
       </header>
-      <main id="main" className="workspace-body"><Outlet /></main>
+      <main id="main" className="workspace-body" tabIndex={-1}><Outlet /></main>
     </div>
   </div>;
 }
