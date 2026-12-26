@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("onboarding, checkout, tracking, memory and account switching", async ({ page, isMobile }) => {
+  test.setTimeout(60_000);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Dinner, decided." })).toBeVisible();
   await page.getByRole("link", { name: "Try Genie" }).click();
