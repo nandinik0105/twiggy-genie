@@ -10,7 +10,6 @@ import { currentWeather } from "./recommendations.js";
 import { connectMcp, invoke, tools } from "./mcp.js";
 import { modelTurn, type ModelMessage, type ModelTool } from "./llm.js";
 import { clarifiesAllergy, explicitApproval, orderRequest, rejectsPreview, requestIntent, resetsCart } from "./intent.js";
-export { explicitApproval } from "./intent.js";
 
 export const chatInput = z.object({
   message: z.string().trim().min(1).max(2400).optional(),
@@ -44,7 +43,7 @@ const prompt = [
   "Use the total if a second approval is required above INR 2,000. Do not try to evade saved budgets or ask users to disregard allergies."
 ].join("\n");
 
-export function publicPending(value: unknown) {
+function publicPending(value: unknown) {
   const parsed = pendingSchema.safeParse(value);
   if (!parsed.success || new Date(parsed.data.expires_at) <= new Date()) return null;
   const { confirmation_id: _, ...pending } = parsed.data;

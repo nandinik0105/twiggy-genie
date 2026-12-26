@@ -10,9 +10,9 @@ Twiggy Genie is an India AI Open competition demo for finding food, checking it 
 
 ## Screenshots
 
-![Twiggy Genie landing page running locally](docs/screenshots/landing.png)
+![Twiggy Genie landing page](docs/screenshots/landing.png)
 
-![Signed-in Genie dashboard running locally](docs/screenshots/genie.png)
+![Signed-in Genie dashboard](docs/screenshots/genie.png)
 
 [Mobile landing page](docs/screenshots/mobile.png)
 
@@ -64,7 +64,7 @@ The PostgreSQL launcher listens on `127.0.0.1:55439` and requires SCRAM authenti
 | `DATABASE_URL` | PostgreSQL connection string |
 | `APP_BASE_URL`, `PORT` | Public origin and local HTTP listening port |
 | `HOST` | Listener binding, loopback in development and all interfaces in production |
-| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | Chat Completions-compatible model settings |
+| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | Model settings for native Gemini streaming or a compatible Chat Completions provider |
 | `DATASET_DIR` | Directory containing the exact official JSON files |
 | `CONFIRMATION_TTL_SECONDS` | Approval lifetime, 300 seconds by default |
 | `ORDER_SIMULATION_SPEED` | Time acceleration factor, use 90 for a demo |
@@ -86,7 +86,7 @@ curl -X POST http://localhost:3000/api/eval/token \
 
 The response is `{"token":"…"}`. The four diets are `veg`, `jain`, `eggetarian` and `nonveg`. Each call creates a fresh profile and cart. The evaluation token lasts 24 hours. When no coordinates are provided, the city’s catalogue coordinate average is used for estimates. A missing evaluation address uses a labeled demo address for that city.
 
-Run `npx @modelcontextprotocol/inspector`, choose **Streamable HTTP**, enter `http://localhost:3000/mcp`, and set the Authorization header to `Bearer TOKEN`. Connect, list tools and call `view_cart`. The SDK integration test exercises initialization, tool discovery and all eight required tools. Consumer OAuth integrations are outside the implemented contract.
+Run `npx @modelcontextprotocol/inspector`, choose **Streamable HTTP**, and enter the production endpoint or `http://localhost:3000/mcp`. Set the Authorization header to `Bearer TOKEN` using credentials from the same environment. Connect, list tools and call `view_cart`. A direct browser visit returns HTTP 401 because the endpoint requires a bearer token. Public connectivity was verified with the official TypeScript SDK. Consumer OAuth integrations are outside the implemented contract. [Production MCP endpoint](https://twiggy-genie-eight-beige.vercel.app/mcp)
 
 MCP results have `ok` and either typed `data` or an `error` with `code` and `message`. The response also includes standard text content containing the structured result.
 
@@ -101,9 +101,9 @@ MCP results have `ok` and either typed `data` or an `error` with `code` and `mes
 | `place_order` | Required `confirmation_id`. Returns the saved order or `HIGH_VALUE_CONFIRMATION_REQUIRED` with a new confirmation ID. |
 | `track_order` | `order_id`. Returns the simulated status and event timeline. |
 | `cancel_order` | `order_id` and optional `reason`. Available before preparation. |
-| `get_recent_orders` | Optional `scope` of `active` or `recent`. Returns eligible orders owned by the authenticated account. |
+| `get_recent_orders` | Optional `scope` of `active`, `recent` or `yesterday`. Returns eligible orders owned by the authenticated account. |
 
-Order constraints accept `max_budget` (INR), `max_eta` (minutes), `diet`, `jain_friendly`, `exclude_allergens`, and a `min_spice` or `max_spice` rating between 0 and 5. Temporary restrictions attach to the current order draft. An explicit “start over” or clearing the cart removes temporary limits. Saved dietary and allergen preferences still apply. An unclear allergen blocks checkout until the user clarifies it. Every subsequent conversational request revokes an earlier quote through the versioned cart.
+Order constraints accept `max_budget` (INR), `max_eta` (minutes), `diet`, `jain_friendly`, `exclude_allergens`, and a `min_spice` or `max_spice` rating between 0 and 5. Temporary restrictions attach to the current order draft. An explicit “start over” or clearing the cart removes temporary limits. Saved dietary and allergen preferences still apply. An unclear allergen blocks checkout until the user clarifies it. A new non-approval turn advances the draft revision and invalidates an earlier quote.
 
 To order through an external MCP assistant, display the full preview and obtain explicit human consent before using its ID. For totals above ₹2,000, display the total again and use the second ID only after a distinct approval. External MCP clients are responsible for collecting human approval in their own interface.
 
@@ -119,9 +119,7 @@ Start an instance with a real model before running `npm run eval`. The runner su
 
 To reproduce a targeted recheck, run `npm run eval -- --intents=2` or supply a comma-separated list. Every run writes its own timestamped JSON and Markdown reports in `evals/results/`.
 
-The **production run passed 36/40 (90%)**, with zero detected constraint violations on Gemini 3.5 Flash-Lite and a P95 latency of 27.51 seconds. The earlier clean-commit local run passed 33/40. [Production run](evals/results/official-2026-12-24T14-53-09-795Z-fea09d57.md) · [Earlier local run](evals/results/official-2026-12-24T06-52-48-517Z-b308b10f.md).
-
-The complete isolated automated suite passed 58 tests with zero skips. Desktop and mobile Chrome passed onboarding, checkout, tracking, cancellation, memory controls and account switching in CI. Public Chrome, live Gemini, and the official MCP SDK were verified separately. [Developer report](docs/DEVELOPER_REPORT.md).
+For the latest counts and independent hosted checks, see the [pre-submission audit](docs/PRE_SUBMISSION_AUDIT.md). Historical reports are preserved, including a [36/40 hosted run](evals/results/official-2026-12-24T14-53-09-795Z-fea09d57.md), a [33/40 local run](evals/results/official-2026-12-24T06-52-48-517Z-b308b10f.md), and a [37/40 local run](evals/results/official-2026-12-25T18-30-24-456Z-714abfc2.md).
 
 ## Deployment
 
@@ -131,7 +129,7 @@ The deployment runbook covers the protected environment, direct migration, seed 
 
 ## Architecture and limitations
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for service boundaries, transaction guarantees and diagrams, and the [developer report](docs/DEVELOPER_REPORT.md) for local verification and the walkthrough. The catalogue check uses declared allergen metadata. Cross-contact remains possible. Travel is a straight-line estimate from catalogue and profile coordinates with a fixed fallback. Group invitations and actual fulfillment are outside the demo.
+Allergen checks use declared catalogue metadata. Cross-contact remains possible. ETA combines preparation time with straight-line travel or a fixed fallback. Delivery and payment are simulated. Production password reset requires a verified Resend sender. The public service uses free-tier quotas and real model responses can vary. [Architecture](ARCHITECTURE.md) · [Known limitations and evidence](docs/PRE_SUBMISSION_AUDIT.md)
 
 Codex assisted with archive inspection, planning, implementation, generated landing photography, test authoring and local checks. Review the code and Git history before competition submission. The design decisions recorded in the plan and architecture were checked against the supplied brief and observed dataset. No independent human review is recorded.
 
@@ -145,11 +143,11 @@ Genie ranks eligible dishes for five Asia/Kolkata meal periods. Optional Open-Me
 
 [Explore autocomplete screenshot](docs/screenshots/explore.png) · [Genie workspace screenshot](docs/screenshots/genie.png) · [Mobile homepage screenshot](docs/screenshots/mobile.png).
 
-## Latest measured official run
+## Latest production evaluation
 
-Gemini 3.5 Flash-Lite passed **37 of 40 official intents (92.5%)** with zero detected constraint violations. The run made 115 provider requests and averaged 2.13 MCP tool calls per intent. Mean latency was 14.41 seconds, P50 was 12.90 seconds and P95 was 25.32 seconds. The provider reported 530,787 input tokens and 11,715 output tokens. Those observed tokens correspond to a $0.188524 standard paid list-price estimate. Complete usage and actual charges were unavailable. [Full report](evals/results/official-2026-12-25T18-30-24-456Z-714abfc2.md) · [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite).
+On December 26, 2026, Gemini 3.5 Flash-Lite passed **37 of 40 official intents (92.5%)** with zero detected constraint violations on the public Vercel app. The run started from clean commit `86484db` and used real opening hours in Asia/Kolkata. Mean latency was 12.06 seconds, P50 was 12.84 seconds and P95 was 21.28 seconds. It averaged 1.925 MCP tool calls per intent. [Full report](evals/results/official-2026-12-26T09-47-17-293Z-e54d26f8.md) · [Evaluation dashboard](https://twiggy-genie-eight-beige.vercel.app/evaluations)
 
-This full run used real Gemini, real authenticated MCP, untouched official fixtures and isolated PostgreSQL with an Asia/Kolkata daytime test clock. It started before the release commit with code changes in the working tree. The previous 36/40 public result remains the measured production benchmark. Intent 5 conflicted with the saved budget. Intents 15 and 29 requested an exact dish absent in their selected cities.
+Intent 5 conflicted with its saved ₹400 budget. Intents 15 and 29 requested an exact dish absent in Delhi and Pune. Across 101 model requests, the provider reported 458,945 input and 13,269 output tokens. Measured tokens correspond to a $0.170856 standard paid list-price estimate. Complete token usage and actual charges were unavailable. [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 
 ## Group orders
 

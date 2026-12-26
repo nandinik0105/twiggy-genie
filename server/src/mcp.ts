@@ -41,7 +41,6 @@ function tool<I extends z.ZodObject, O extends z.ZodType>(
           result = { ok: false, error: { code: detail.code, message: detail.message } };
         }
         const durationMs = Math.round(performance.now() - start);
-        console.info(JSON.stringify({ event: "mcp.tool", name, outcome, durationMs }));
         await db.toolRun.create({ data: { userId, name, outcome, durationMs } }).catch(() =>
           console.warn(JSON.stringify({ event: "mcp.telemetry_unavailable", name })));
         return { isError: !result.ok, structuredContent: result, content: [{ type: "text" as const, text: JSON.stringify(result) }] };

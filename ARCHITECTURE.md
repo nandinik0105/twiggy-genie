@@ -5,6 +5,8 @@ flowchart LR
   Browser[React and Vite browser] -->|REST and SSE| Express[Express service]
   Assistant[External MCP assistant] -->|Bearer Streamable HTTP| MCP[MCP SDK endpoint]
   Express --> Genie[Genie chat]
+  Express --> Dictation[Authenticated microphone transcription]
+  Dictation -->|Short audio clip| Model[Configured model]
   Genie -->|Provider streaming API| Model[Configured model]
   Genie -->|Owned MCP session| MCP
   MCP --> Commerce[Commerce services]
@@ -67,15 +69,17 @@ The chat system sends profile restrictions, structured active limits, recent con
 
 Gemini Helium and the supported Gemini Flash-Lite models use Google's native streaming API. Genie preserves tool identifiers and opaque thought signatures for provider round trips. The native adapter spaces generation requests when configured, observes retry timing for reported per-minute quotas, and makes bounded retries on transient server failures.
 
+Typed messages follow the language of the current turn. On supported browsers and configured Gemini Flash-Lite models, `POST /api/dictation` accepts a short authenticated audio upload and returns a transcript for English, Hindi or Hinglish. The browser records at most 20 seconds. The service caps uploads at 512 KB, requests transcription without MCP tools, and returns an editable draft without creating a chat turn. Browser speech recognition is available as a device-dependent fallback. Deleting a conversation removes its messages through the existing database relation. It requires ownership and an idle conversation.
+
 ## Tracking and evaluation
 
 The simulator calculates due states from the persisted placement time, ETA and saved acceleration factor. It catches up after restart or on a fresh read and writes one event per reached status. Tracking polls owned records internally and emits changed status through SSE. Cancellation is restricted to the first two states. Authenticated `get_recent_orders` supplies candidate IDs. Genie asks which order the user means when several are active, and calls cancellation only for explicit user intent. The workspace and conversation show live status. Browser cart polling is scoped to the current account and rejects older revisions. Changing conversations aborts the previous stream.
 
-Evaluations create separate accounts and use the same web chat stream, MCP tool registry and commerce database as real sessions. The runner checks observed state and official expected fields and records errors. Time-dependent catalogue availability and the supplied conflict in intent 5 are recorded constraints on interpretation. No provider cost estimate is shown without verified pricing for the selected model.
+Evaluations create separate accounts and use the same web chat stream, MCP tool registry and commerce database as real sessions. The runner checks observed state and official expected fields and records errors. Reports record the target, clock and repository commit. The dashboard keeps complete official runs separate from targeted rechecks. It reports measured token usage and uses documented list pricing where available. Actual charges and missing provider usage remain separate.
 
 Production uses a pooled TLS connection from the Vercel Function to the dedicated Neon database. Prisma migrations and catalogue import use the direct connection from the operator's terminal. Liveness, database health and catalogue readiness use separate endpoints. Model configuration is reported without sending a model prompt. Authenticated MCP limits apply per account, with an IP limit for external callers. Rate limits are per Function instance. Tracking SSE sessions roll over after 60 seconds, and each new read catches up from the persisted order timeline. The maintenance timer for expired sessions and inactive evaluation accounts runs only in standalone production Node. [Production website](https://twiggy-genie-eight-beige.vercel.app) · [Deployment runbook](docs/DEPLOYMENT.md).
 
-The bundled MCP SDK v1 uses the 2025-era Streamable HTTP protocol supported by the verified client. Provider adapters use each vendor's documented Chat Completions interface. [MCP SDK v1 server](https://ts.sdk.modelcontextprotocol.io/server), [Gemini compatibility](https://ai.google.dev/gemini-api/docs/openai), [Groq compatibility](https://console.groq.com/docs/openai), [OpenRouter streaming](https://openrouter.ai/docs/api/reference/streaming).
+The bundled MCP SDK v1 uses Streamable HTTP. Gemini supports native streaming and a compatibility adapter. Groq and OpenRouter use their Chat Completions interfaces. [MCP TypeScript SDK](https://ts.sdk.modelcontextprotocol.io/server) · [Gemini compatibility](https://aistudio.google.com/docs/openai) · [Groq compatibility](https://console.groq.com/docs/openai) · [OpenRouter streaming](https://openrouter.ai/docs/api_reference/streaming).
 
 ## Account recovery, search and delivery notifications
 

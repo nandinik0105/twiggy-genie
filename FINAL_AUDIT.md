@@ -1,5 +1,7 @@
 # Final competition audit
 
+The latest hosted run and release checks are in the [pre-submission audit](docs/PRE_SUBMISSION_AUDIT.md). The earlier runs below remain historical evidence.
+
 The initial baseline was Git commit `8bd38be` with the earlier competition audit as local changes. The production build and all 76 tests passed against isolated PostgreSQL before this pass. The production catalogue was verified independently against the exact archive. The higher test count below includes the new recovery, notifications, search and weather tests.
 
 | Critical issue | Initial | Final | Evidence and limitations |

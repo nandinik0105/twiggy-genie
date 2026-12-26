@@ -71,13 +71,8 @@ export function createApp({ mcpEndpoint }: { mcpEndpoint?: URL } = {}) {
     strictTransportSecurity: requireHttps ? undefined : false }));
   app.use((req, res, next) => {
     const requestId = randomUUID();
-    const start = performance.now();
     res.set("X-Request-Id", requestId);
     if (req.path.startsWith("/api/") || isMcpPath(req.path)) res.set("Cache-Control", "no-store");
-    res.on("finish", () => {
-      if (process.env.NODE_ENV !== "test") console.info(JSON.stringify({ event: "http.request", requestId,
-        method: req.method, status: res.statusCode, durationMs: Math.round(performance.now() - start) }));
-    });
     const origin = req.get("origin");
     if (origin && origin !== allowedOrigin && (isMcpPath(req.path) || !["GET", "HEAD", "OPTIONS"].includes(req.method))) {
       res.status(403).json({ code: "ORIGIN_DENIED", message: "Request origin is not allowed." });
