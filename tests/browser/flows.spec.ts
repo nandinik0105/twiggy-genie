@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("onboarding, checkout, tracking, memory and account switching", async ({ page }) => {
+test("onboarding, checkout, tracking, memory and account switching", async ({ page, isMobile }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Dinner, decided." })).toBeVisible();
   await page.getByRole("link", { name: "Try Genie" }).click();
@@ -16,7 +16,7 @@ test("onboarding, checkout, tracking, memory and account switching", async ({ pa
   const composer = page.getByRole("textbox", { name: "Message Genie" });
   await expect(composer).toBeInViewport();
   const openCart = page.getByRole("button", { name: /Open cart drawer/ });
-  if (await openCart.isVisible()) {
+  if (isMobile) {
     await openCart.click();
     const drawer = page.getByRole("dialog", { name: "Cart" });
     await expect(drawer.getByRole("heading", { name: "Genie Safety Shield" })).toBeVisible();
@@ -31,10 +31,12 @@ test("onboarding, checkout, tracking, memory and account switching", async ({ pa
     await page.getByRole("button", { name: "Open navigation" }).click();
   }
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Explore restaurants" }).click();
-  const filters = page.getByRole("button", { name: "Filters", exact: true });
-  if (await filters.isVisible()) {
+  await expect(page.getByRole("heading", { name: "Explore restaurants" })).toBeVisible();
+  if (isMobile) {
+    const filters = page.getByRole("button", { name: "Filters", exact: true });
     await expect(page.getByLabel("Availability")).toBeHidden();
     await filters.click();
+    await expect(filters).toHaveAttribute("aria-expanded", "true");
   }
   await page.getByLabel("Availability").selectOption("false");
   const search = page.getByRole("combobox", { name: "Search", exact: true });
