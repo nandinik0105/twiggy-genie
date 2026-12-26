@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, BadgeCheck, ChevronRight, Clock3, Code2, Compass, Menu, MessageCircle, Package, Pause, Play, Plus, ShoppingBag, Sparkles, UserRound, UsersRound, Utensils, X } from "lucide-react";
-import { api, messageFor, statusLabel } from "./api.js";
+import { ArrowRight, BadgeCheck, ChevronRight, Clock3, Code2, Compass, Menu, MessageCircle, Package, Pause, Play, Plus, ShoppingBag, Sparkles, Trash2, UserRound, UsersRound, Utensils, X } from "lucide-react";
+import { api, ApiError, messageFor, statusLabel } from "./api.js";
 import { useStore } from "./state.js";
 import { Notifications } from "./notifications.js";
 
@@ -106,21 +106,49 @@ export function Shell() {
   const [recent, setRecent] = useState<{ owner: string; chats: Recent[] }>();
   const [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState("");
+  const [deleting, setDeleting] = useState<string>();
+  const [deleteError, setDeleteError] = useState<{ owner: string; message: string }>();
   const location = useLocation();
   const navigate = useNavigate();
   const owner = user?.id;
   const chats = recent && recent.owner === owner ? recent.chats : [];
+  const requestVersion = useRef(0);
+  const currentRoute = useRef({ owner, path: location.pathname });
+  currentRoute.current = { owner, path: location.pathname };
   useEffect(() => {
     if (!owner) return;
     let current = true;
     function refresh() {
       if (!owner) return;
-      void api<{ chats: Recent[] }>("/api/chats").then(data => { if (current) setRecent({ owner, chats: data.chats }); }).catch(() => undefined);
+      const version = ++requestVersion.current;
+      void api<{ chats: Recent[] }>("/api/chats").then(data => {
+        if (current && version === requestVersion.current) setRecent({ owner, chats: data.chats });
+      }).catch(() => undefined);
     }
     refresh();
     window.addEventListener("twiggy:chats", refresh);
     return () => { current = false; window.removeEventListener("twiggy:chats", refresh); };
   }, [owner]);
+  async function deleteChat(chat: Recent) {
+    if (!owner || !window.confirm("Delete this conversation? Its messages will be permanently removed.")) return;
+    setDeleting(chat.id);
+    setDeleteError(undefined);
+    try {
+      await api("/api/chats/" + encodeURIComponent(chat.id), "DELETE").catch(error => {
+        if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      });
+      if (currentRoute.current.owner !== owner) return;
+      requestVersion.current++;
+      setRecent(previous => previous?.owner === owner ? { owner, chats: previous.chats.filter(item => item.id !== chat.id) } : previous);
+      window.dispatchEvent(new Event("twiggy:chats"));
+      if (currentRoute.current.path === "/genie/" + chat.id) {
+        setMenu(false);
+        navigate("/genie", { replace: true });
+      }
+    } catch (error) {
+      if (currentRoute.current.owner === owner) setDeleteError({ owner, message: messageFor(error) });
+    } finally { setDeleting(undefined); }
+  }
   const nav = [[MessageCircle, "/genie", "Genie chat"], [Compass, "/explore", "Explore restaurants"], [Package, "/orders", "Order history"],
     [UsersRound, "/groups", "Group orders"], [UserRound, "/profile", "Profile & preferences"], [Code2, "/integration", "MCP integration"]] as const;
   const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
@@ -132,7 +160,14 @@ export function Shell() {
       <nav aria-label="Workspace">{nav.map(([Icon, to, label]) => <NavLink key={to} to={to} onClick={() => setMenu(false)}>
         <Icon size={18} />{label}</NavLink>)}</nav>
       {chats.length > 0 && <div className="recent"><span className="eyebrow">Recent conversations</span>
-        {chats.slice(0, 7).map(chat => <NavLink onClick={() => setMenu(false)} key={chat.id} to={`/genie/${chat.id}`}>{chat.title}</NavLink>)}</div>}
+        {chats.slice(0, 7).map(chat => <div className="recent-row" key={chat.id}>
+          <NavLink onClick={() => setMenu(false)} to={`/genie/${chat.id}`}>{chat.title}</NavLink>
+          <button type="button" className="icon recent-delete" aria-label={"Delete conversation: " + chat.title}
+            title="Delete conversation" disabled={Boolean(deleting)} onClick={() => void deleteChat(chat)}>
+            <Trash2 size={15} aria-hidden="true" />
+          </button>
+        </div>)}</div>}
+      {deleteError && deleteError.owner === owner && <Notice>{deleteError.message}</Notice>}
       <div className="sidebar-foot"><span className="avatar">{user?.name.slice(0, 1).toUpperCase()}</span>
         <div><b>{user?.name}</b><button className="quiet" onClick={async () => {
           try { await api("/api/auth/logout", "POST"); setUser(null); navigate("/"); }

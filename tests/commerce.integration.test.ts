@@ -84,6 +84,30 @@ describe.skipIf(!enabled)("PostgreSQL and remote MCP", () => {
     const profile = (await request(server).get("/api/profile").set(auth(second.token)).expect(200)).body.profile;
     expect(profile).toMatchObject({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budgetPaise: 50000 });
   });
+  it("deletes only the owner's selected conversation and its messages", async () => {
+    const owner = await evaluation();
+    const outsider = await evaluation();
+    const quote = await prepare(owner.token);
+    const order = (await post("/api/orders", owner.token, { confirmation_id: quote.confirmation_id }).expect(201)).body;
+    const cartBefore = (await request(server).get("/api/cart").set(auth(owner.token)).expect(200)).body;
+    const { id } = (await post("/api/chats", owner.token).expect(201)).body;
+    const another = (await post("/api/chats", owner.token).expect(201)).body.id;
+    await db.chat.update({ where: { id }, data: { lastOrderId: order.order_id, busyUntil: new Date(Date.now() + 30_000) } });
+    await db.message.create({ data: { chatId: id, role: "user", content: "Sample conversation" } });
+    const path = "/api/chats/" + id;
+    await request(server).delete(path).expect(401);
+    await request(server).delete(path).set(auth(outsider.token)).expect(404);
+    await request(server).delete(path).set(auth(owner.token)).expect(409);
+    expect(await db.message.count({ where: { chatId: id } })).toBe(1);
+    await db.chat.update({ where: { id }, data: { busyUntil: new Date(Date.now() - 1) } });
+    await request(server).delete(path).set(auth(owner.token)).expect(204);
+    await request(server).get(path).set(auth(owner.token)).expect(404);
+    await request(server).delete(path).set(auth(owner.token)).expect(404);
+    expect(await db.message.count({ where: { chatId: id } })).toBe(0);
+    await request(server).get("/api/chats/" + another).set(auth(owner.token)).expect(200);
+    await request(server).get("/api/orders/" + order.order_id).set(auth(owner.token)).expect(200);
+    expect((await request(server).get("/api/cart").set(auth(owner.token)).expect(200)).body).toEqual(cartBefore);
+  });
   it("browses the Pune catalogue after hours while open-only search and checkout enforce closing time", async () => {
     vi.setSystemTime(new Date("2026-12-23T19:00:00Z"));
     const { token } = await evaluation({ city: "Pune", budget: 3000 });

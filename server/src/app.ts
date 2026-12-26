@@ -303,6 +303,18 @@ export function createApp({ mcpEndpoint }: { mcpEndpoint?: URL } = {}) {
     res.status(201).json(await db.chat.create({ data: { userId: user.id }, select: { id: true, title: true } }));
   }));
   app.get("/api/chats/:id", signed(async (req, res, user) => res.json(await getChat(user.id, String(req.params.id)))));
+  app.delete("/api/chats/:id", signed(async (req, res, user) => {
+    const where = { id: String(req.params.id), userId: user.id };
+    const removed = await db.chat.deleteMany({
+      where: { ...where, OR: [{ busyUntil: null }, { busyUntil: { lt: new Date() } }] }
+    });
+    if (!removed.count) {
+      const chat = await db.chat.findFirst({ where, select: { id: true } });
+      if (chat) throw new AppError("CHAT_UNAVAILABLE", "Wait for Genie to finish responding, then try deleting again.", 409);
+      throw new AppError("NOT_FOUND", "Conversation was not found.", 404);
+    }
+    res.status(204).end();
+  }));
   app.post("/api/chats/:id/stream", limiter(150), signed(async (req, res, user) => {
     requireJson(req);
     const input = chatInput.parse(req.body);

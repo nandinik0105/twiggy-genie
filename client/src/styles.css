@@ -116,6 +116,9 @@ input[type=checkbox] { accent-color: var(--green); width: 16px; height: 16px; }
 .sidebar nav a, .recent a { display: flex; align-items: center; gap: .6rem; min-height: 39px; border-radius: .55rem; color: #43594a; padding: .52rem .55rem; font-size: .87rem; font-weight: 590; }
 .sidebar nav a:hover, .recent a:hover, .sidebar nav a.active, .recent a.active { color: var(--green); background: #dce9d9; }
 .recent { margin-top: .65rem; }.recent .eyebrow { margin: .3rem .4rem; font-size: .62rem; }.recent a { min-height: 29px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.recent-row .recent-delete { width: 36px; min-height: 36px; color: #43594a; }
+.recent-row .recent-delete:hover { color: #962e25; background: #f5e7e2; }
 .sidebar-foot { margin-top: auto; display: flex; align-items: center; gap: .55rem; border-top: 1px solid #d9e3d7; padding-top: .8rem; }
 .sidebar-foot div { min-width: 0; display: grid; justify-items: start; font-size: .84rem; }.sidebar-foot b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { background: #d2e6cf; color: var(--deep); border-radius: 50%; width: 34px; height: 34px; display: grid; place-items: center; flex: none; font-weight: 750; }
