@@ -1,28 +1,27 @@
 # Twiggy Genie
 
-Twiggy Genie is an India AI Open competition demo for finding food, checking it against a delivery profile, and placing a simulated order from chat or an external MCP client. The service uses the official competition catalogue. No payments are collected and no food is delivered.
+Twiggy Genie is an India AI Open competition project for finding food and placing a simulated order through chat or an external MCP client. It uses the official catalogue and checks diet, declared allergens, budget, delivery time and opening hours before checkout.
 
-- **Genie** streams real model responses, catalogue cards and sanitized tool activity. Checkout uses an explicit approval turn or button.
-- **Commerce** provides restaurant discovery, menus, a versioned cart, preview, checkout, cancellation, history and live simulated tracking.
-- **Genie Safety Shield** shows deterministic diet, declared allergen, budget, estimated delivery and availability checks.
-- **MCP** exposes the same commerce services over authenticated Streamable HTTP with typed input and output.
-- **Preferences** use prior completed orders when enabled and can be reset. Type in English, Hindi, or Hinglish, or use the microphone to create an editable draft. When multilingual dictation is available, Gemini processes the audio clip. Review the transcript before sending.
-
-## Screenshots
+[Live demo](https://twiggy-genie-eight-beige.vercel.app) · [MCP setup](#mcp-integration) · [Evaluation dashboard](https://twiggy-genie-eight-beige.vercel.app/evaluations) · [Competition walkthrough](docs/DEVELOPER_REPORT.md#competition-walkthrough)
 
 ![Twiggy Genie landing page](docs/screenshots/landing.png)
 
-![Signed-in Genie dashboard](docs/screenshots/genie.png)
+[Genie workspace](docs/screenshots/genie.png) · [Explore and autocomplete](docs/screenshots/explore.png) · [Mobile landing page](docs/screenshots/mobile.png)
 
-[Mobile landing page](docs/screenshots/mobile.png)
+## What it does
+
+- **Genie chat** streams model responses, catalogue cards and tool activity. Type in English, Hindi or Hinglish, or dictate an editable draft on supported browsers.
+- **Discovery and checkout** use the official restaurant and dish IDs and prices. The Safety Shield shows the checks behind an itemized preview. Checkout requires explicit approval, with a second approval above ₹2,000. Track or cancel eligible simulated orders.
+- **Group orders** use expiring invitations and a shared cart. Members edit their own items, and only the host can check out.
+- **Recommendations** use eligible dishes, Kolkata meal periods, optional weather and completed orders when preference memory is enabled. Explore includes closed restaurants by default. Select **Open now** for immediate ordering.
 
 ## Local setup
 
-Use Node.js 22.12+ or 24, npm, and PostgreSQL. The compose file starts a local-only development database. An existing PostgreSQL instance works with an appropriate `DATABASE_URL`.
+Use Node.js 22.12+ or 24, npm and PostgreSQL. Docker Compose starts a local database. An existing local instance also works with a matching `DATABASE_URL`.
 
-1. Download the [official competition archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) and extract it into `data/`. Verify `data/twiggy_genie_v1/README.md`, `restaurants.json`, `dishes.json` and `intents.json` are present.
-2. Copy `.env.example` to `.env`. Set `APP_BASE_URL=http://localhost:3000` when serving the built application from Express.
-3. Run the following commands from the repository root.
+1. Download the official archive and extract it into `data/twiggy_genie_v1/`. [Competition archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) · [Dataset verification](DATASET_VERIFICATION.md)
+2. Copy `.env.example` to `.env`. Set `APP_BASE_URL=http://localhost:3000` for the built app.
+3. Run the following from the repository root.
 
 ```sh
 docker compose up -d --wait
@@ -34,123 +33,45 @@ npm run build
 npm start
 ```
 
-Open [the local application](http://localhost:3000). For frontend hot reload, set `APP_BASE_URL=http://localhost:5173` and run `npm run dev` and `npm run dev:client` in separate terminals. Vite proxies API and streaming requests to port 3000.
+Open the local app. To develop with hot reload, set `APP_BASE_URL=http://localhost:5173` and run `npm run dev` and `npm run dev:client` in separate terminals. Vite proxies the API to port 3000. [Local app](http://localhost:3000)
 
-Set `LLM_PROVIDER` to `gemini`, `groq` or `openrouter`. Set `LLM_API_KEY` and `LLM_MODEL` to a tool-calling model available on that account. Browse, manual checkout and external MCP work independently of the built-in model configuration.
-
-On Windows, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gemini-local.ps1 -StoreKey` to enter a Gemini key at a masked prompt. If terminal paste fails, copy the raw key in Google AI Studio and add `-FromClipboard` to the store command. The script validates the raw key's format and saves it under the current Windows user's local application data directory using DPAPI. To start Twiggy Genie with that key, run the command without a store flag. The default model is `gemini-3.5-flash-lite`. Use `-Model` to select another Gemini model. Run `npm run eval` against the started service to evaluate all official intents.
-
-Set `GEMINI_REQUEST_INTERVAL_MS` in the environment that starts the service to pace native Gemini requests. The example uses 4,250 ms. For a five-request-per-minute project, use 12,250 ms. The 40-intent run can take several minutes because some intents make multiple provider requests.
-
-### Existing Windows workspace PostgreSQL
-
-For the portable PostgreSQL cluster in `.local/pgdata`, run the following once while PostgreSQL is stopped. It keeps the existing database and writes separate runtime and administration credentials to the current account's DPAPI-protected local application data directory.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/postgres-local.ps1 -SecureExistingCluster
-```
-
-Start PostgreSQL and Twiggy Genie in separate terminals.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/postgres-local.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gemini-local.ps1
-```
-
-The PostgreSQL launcher listens on `127.0.0.1:55439` and requires SCRAM authentication. The Gemini launcher loads the saved runtime database URL and API key into the app process. Keep those values out of `.env` for this setup. Use `scripts/postgres-local.ps1 -Migrate` for migrations with the separate administration credential. Deployments and other database hosts can continue to supply their own `DATABASE_URL`.
-
-| Variable | Purpose |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `APP_BASE_URL`, `PORT` | Public origin and local HTTP listening port |
-| `HOST` | Listener binding, loopback in development and all interfaces in production |
-| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | Model settings for native Gemini streaming or a compatible Chat Completions provider |
-| `DATASET_DIR` | Directory containing the exact official JSON files |
-| `CONFIRMATION_TTL_SECONDS` | Approval lifetime, 300 seconds by default |
-| `ORDER_SIMULATION_SPEED` | Time acceleration factor, use 90 for a demo |
-| `TRAVEL_SPEED_KMH` | Straight-line ETA speed, 22 km/h by default |
-| `DELIVERY_FEE_PAISE` | Fee included in budget checks, zero by default |
-| `TRUST_PROXY_HOPS` | Exact trusted reverse proxy hops, zero by default |
-
-Sessions use opaque cryptographically random credentials with only hashes in the session table. The service does not require a JWT signing or shared authentication secret.
+For Genie chat, set `LLM_PROVIDER` (`gemini`, `groq` or `openrouter`), `LLM_API_KEY`, and `LLM_MODEL` to a supported tool-calling model. Browse, manual checkout, and external MCP are available independently. `.env.example` lists the other settings, including confirmation expiry, proxy trust, delivery fees and simulator speed. [Environment template](.env.example) · [Windows credential setup](docs/DEPLOYMENT.md#local-windows-credentials)
 
 ## MCP integration
 
-The endpoint is `/mcp` on the same origin. Send `Authorization: Bearer TOKEN` on every request. Sign into the integration page to create a one-hour connector token or use the public isolated evaluation endpoint.
+Use **Streamable HTTP** with `Authorization: Bearer TOKEN`. Sign in to create a one-hour connector token, or obtain a 24-hour token for a fresh isolated evaluation account. Override the origin in this example to target your local instance. [Integration page](https://twiggy-genie-eight-beige.vercel.app/integration) · [Public MCP endpoint](https://twiggy-genie-eight-beige.vercel.app/mcp)
 
 ```sh
-curl -X POST http://localhost:3000/api/eval/token \
+curl -X POST https://twiggy-genie-eight-beige.vercel.app/api/eval/token \
   -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
 ```
 
-The response is `{"token":"…"}`. The four diets are `veg`, `jain`, `eggetarian` and `nonveg`. Each call creates a fresh profile and cart. The evaluation token lasts 24 hours. When no coordinates are provided, the city’s catalogue coordinate average is used for estimates. A missing evaluation address uses a labeled demo address for that city.
+The response is `{"token":"…"}`. Supported diets are `veg`, `jain`, `eggetarian` and `nonveg`. Without coordinates the service uses the city's catalogue average for ETA. An omitted address uses a labeled demo address.
 
-Run `npx @modelcontextprotocol/inspector`, choose **Streamable HTTP**, and enter the production endpoint or `http://localhost:3000/mcp`. Set the Authorization header to `Bearer TOKEN` using credentials from the same environment. Connect, list tools and call `view_cart`. A direct browser visit returns HTTP 401 because the endpoint requires a bearer token. Public connectivity was verified with the official TypeScript SDK. Consumer OAuth integrations are outside the implemented contract. [Production MCP endpoint](https://twiggy-genie-eight-beige.vercel.app/mcp)
+Run `npx @modelcontextprotocol/inspector`, choose **Streamable HTTP**, enter the endpoint, and add the bearer header before connecting. List the tools and call `view_cart`. The public transport was verified with the official TypeScript SDK. An unauthenticated request returns HTTP 401.
 
-MCP results have `ok` and either typed `data` or an `error` with `code` and `message`. The response also includes standard text content containing the structured result.
-
-| Tool | Arguments and outcome |
+| Workflow | Tools |
 |---|---|
-| `search_restaurants` | Optional `query`, `city`, `cuisine`, `diet`, `jain_friendly`, `max_price`, `max_budget`, `max_eta`, `min_rating`, `spice_level`, `exclude_allergens`, `open_now`, `limit`, `offset`. Returns matching dishes, restaurant rating, availability and ETA. |
-| `get_menu` | `restaurant_id` and the same optional filters. Returns structured menu entries with original dish IDs, prices, allergens, diet and ETA. |
-| `add_to_cart` | `dish_id`, optional `quantity` defaulting to 1 and optional `constraints`. Returns the updated quote. |
-| `view_cart` | No arguments. Returns current items, totals, constraints, remaining budget, ETA and safety checks. |
-| `update_cart` | `operation` of add, set, remove, swap or clear. Uses `dish_id`, `replacement_dish_id`, `quantity` and `constraints` as applicable. Returns cart state. |
-| `preview_order` | Optional `constraints`. Returns `confirmation_id`, expiry, cart, total, ETA and the high-value indicator. |
-| `place_order` | Required `confirmation_id`. Returns the saved order or `HIGH_VALUE_CONFIRMATION_REQUIRED` with a new confirmation ID. |
-| `track_order` | `order_id`. Returns the simulated status and event timeline. |
-| `cancel_order` | `order_id` and optional `reason`. Available before preparation. |
-| `get_recent_orders` | Optional `scope` of `active`, `recent` or `yesterday`. Returns eligible orders owned by the authenticated account. |
+| Discover restaurants and dishes | `search_restaurants`, `get_menu` |
+| Manage a cart | `add_to_cart`, `view_cart`, `update_cart` |
+| Review and place | `preview_order`, `place_order` |
+| Track and cancel | `track_order`, `cancel_order`, `get_recent_orders` |
 
-Order constraints accept `max_budget` (INR), `max_eta` (minutes), `diet`, `jain_friendly`, `exclude_allergens`, and a `min_spice` or `max_spice` rating between 0 and 5. Temporary restrictions attach to the current order draft. An explicit “start over” or clearing the cart removes temporary limits. Saved dietary and allergen preferences still apply. An unclear allergen blocks checkout until the user clarifies it. A new non-approval turn advances the draft revision and invalidates an earlier quote.
-
-To order through an external MCP assistant, display the full preview and obtain explicit human consent before using its ID. For totals above ₹2,000, display the total again and use the second ID only after a distinct approval. External MCP clients are responsible for collecting human approval in their own interface.
+Tool results include `ok` and typed `data` or an `error` with a code and message. Display the full preview and obtain human consent before submitting its confirmation ID. Above ₹2,000, obtain separate consent before submitting the second ID. External clients collect that consent in their own interface. [Tool definitions](server/src/mcp.ts) · [Checkout design](ARCHITECTURE.md#order-sequence)
 
 ## Testing and evaluation
 
-```sh
-npm test
-```
+- Run `npm test`. For database integration coverage, set `TEST_DATABASE=1` and point `DATABASE_URL` to an **isolated, seeded database**. Some tests temporarily change catalogue fields.
+- Run `npm run test:browser` against the built app with Chrome available. Use `E2E_BASE_URL` to select the test origin.
+- Start the app with a real provider and run `npm run eval` during restaurant operating hours in Asia/Kolkata. Use `EVAL_BASE_URL` to select the target. Use `npm run eval -- --intents=2` for a targeted recheck. Full runs and rechecks each write timestamped JSON and Markdown output to `evals/results/`.
 
-For full integration coverage, point `DATABASE_URL` at an **isolated, seeded test database** and set `TEST_DATABASE=1` before running `npm test`. Integration tests temporarily modify a few catalogue fields and restore them. Run `npm run test:browser` against the built application with Chrome available. Set `E2E_BASE_URL` for a different test origin.
+The December 26, 2026 production run with Gemini 3.5 Flash-Lite passed **37/40 (92.5%)** with **zero detected constraint violations**, 12.06 s mean latency and 21.28 s P95. Intent 5 conflicts with its saved ₹400 cap, and the exact dishes in intents 15 and 29 are absent in the requested cities. The report records the model, usage, estimated cost, and evaluated commit. [Full production report](evals/results/official-2026-12-26T09-47-17-293Z-e54d26f8.md) · [Historical reports and rechecks](evals/results/) · [Pre-submission audit](docs/PRE_SUBMISSION_AUDIT.md)
 
-Start an instance with a real model before running `npm run eval`. The runner submits all 40 official requests through the chat endpoint and checks catalogue evidence, cart, approvals and orders. It records outcome categories, P50/P95 latency, provider usage and estimated standard text list price when available. Set `EVAL_BASE_URL` to target a separate instance. Run while catalogue restaurants are open in Asia/Kolkata. The [historical 34/40 report](evals/results/official.md) is preserved. Intent 5 has a ₹400 saved cap and expects high-value confirmation above ₹2,000. The cap remains authoritative.
+## Deployment and limitations
 
-To reproduce a targeted recheck, run `npm run eval -- --intents=2` or supply a comma-separated list. Every run writes its own timestamped JSON and Markdown reports in `evals/results/`.
+The production app runs on Vercel with a dedicated Neon PostgreSQL database. The runbook covers secrets, migrations, deployment verification and the standalone Render option. [Deployment runbook](docs/DEPLOYMENT.md) · [Production readiness](https://twiggy-genie-eight-beige.vercel.app/ready) · [Architecture](ARCHITECTURE.md)
 
-For the latest counts and independent hosted checks, see the [pre-submission audit](docs/PRE_SUBMISSION_AUDIT.md). Historical reports are preserved, including a [36/40 hosted run](evals/results/official-2026-12-24T14-53-09-795Z-fea09d57.md), a [33/40 local run](evals/results/official-2026-12-24T06-52-48-517Z-b308b10f.md), and a [37/40 local run](evals/results/official-2026-12-25T18-30-24-456Z-714abfc2.md).
+Orders, delivery and payments are simulated. Allergen checks use catalogue declarations and cannot establish cross-contact. ETA is an estimate. Recovery email requires a verified Resend sender. Model availability depends on provider quotas, and consumer-client OAuth was outside the verified MCP setup. [Evidence and limitations](docs/PRE_SUBMISSION_AUDIT.md#what-to-disclose)
 
-## Deployment
-
-The public production application uses Vercel Hobby and the dedicated `twiggy_genie` database on Neon. Use `GET /ready` to check catalogue readiness. [Public demo](https://twiggy-genie-eight-beige.vercel.app) · [Public MCP endpoint](https://twiggy-genie-eight-beige.vercel.app/mcp) · [Readiness](https://twiggy-genie-eight-beige.vercel.app/ready).
-
-The deployment runbook covers the protected environment, direct migration, seed verification, and public endpoint checks. The Render Blueprint is also available for long-running Node hosting. [Deployment runbook](docs/DEPLOYMENT.md) · [Competition demo script](docs/DEMO.md).
-
-## Architecture and limitations
-
-Allergen checks use declared catalogue metadata. Cross-contact remains possible. ETA combines preparation time with straight-line travel or a fixed fallback. Delivery and payment are simulated. Production password reset requires a verified Resend sender. The public service uses free-tier quotas and real model responses can vary. [Architecture](ARCHITECTURE.md) · [Known limitations and evidence](docs/PRE_SUBMISSION_AUDIT.md)
-
-Codex assisted with archive inspection, planning, implementation, generated landing photography, test authoring and local checks. Review the code and Git history before competition submission. The design decisions recorded in the plan and architecture were checked against the supplied brief and observed dataset. No independent human review is recorded.
-
-## Product and safety update
-
-The catalogue is matched against the competition archive and production Neon field by field using normalized digests. See [dataset verification](DATASET_VERIFICATION.md) and [competition completion audit](FINAL_AUDIT.md).
-
-Explore has keyboard-accessible autocomplete for actual restaurants, dishes and cuisines. Genie preserves firm request-specific spice constraints and recognizes additional approval and Hinglish allergy phrases. The delivery timeline appears in the relevant conversation, and the notification bell shows persisted simulated order activity.
-
-Genie ranks eligible dishes for five Asia/Kolkata meal periods. Optional Open-Meteo weather uses the delivery city and falls back when the feed is unavailable. Password recovery uses Resend and requires a verified sender domain with Production variables. See [deployment setup](docs/DEPLOYMENT.md).
-
-[Explore autocomplete screenshot](docs/screenshots/explore.png) · [Genie workspace screenshot](docs/screenshots/genie.png) · [Mobile homepage screenshot](docs/screenshots/mobile.png).
-
-## Latest production evaluation
-
-On December 26, 2026, Gemini 3.5 Flash-Lite passed **37 of 40 official intents (92.5%)** with zero detected constraint violations on the public Vercel app. The run started from clean commit `86484db` and used real opening hours in Asia/Kolkata. Mean latency was 12.06 seconds, P50 was 12.84 seconds and P95 was 21.28 seconds. It averaged 1.925 MCP tool calls per intent. [Full report](evals/results/official-2026-12-26T09-47-17-293Z-e54d26f8.md) · [Evaluation dashboard](https://twiggy-genie-eight-beige.vercel.app/evaluations)
-
-Intent 5 conflicted with its saved ₹400 budget. Intents 15 and 29 requested an exact dish absent in Delhi and Pune. Across 101 model requests, the provider reported 458,945 input and 13,269 output tokens. Measured tokens correspond to a $0.170856 standard paid list-price estimate. Complete token usage and actual charges were unavailable. [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
-
-## Group orders
-
-Open **Group orders**, choose a restaurant, and set a combined budget. Generate a 24-hour invitation link and send it to the people you want to join. Each guest signs in with a delivery profile in the same city, joins the group, and manages their own dishes in the live shared cart. The host sees the combined total and approves checkout. An order above ₹2,000 requires a second approval.
-
-Explore includes closed restaurants by default with ordering disabled. Use **Open now** for immediate ordering. Both individual and group checkout use the official opening hours in Asia/Kolkata. [Group-order walkthrough](docs/DEMO.md).
+Codex assisted with catalogue inspection, planning, implementation, generated landing photography, tests and verification. The repository history records the development work.

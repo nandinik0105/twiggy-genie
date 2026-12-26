@@ -30,10 +30,12 @@ Restaurant availability requires the dataset flag and the local Asia/Kolkata ope
 
 ## Order sequence
 
+This sequence shows Genie or an external assistant using MCP. Manual checkout calls the shared commerce service through REST and uses the same confirmation and transaction rules.
+
 ```mermaid
 sequenceDiagram
   actor User
-  participant Web as Genie or checkout UI
+  participant Web as Genie or external assistant
   participant MCP as MCP endpoint
   participant Store as Commerce and PostgreSQL
   User->>Web: Request an order
