@@ -1,81 +1,48 @@
-# Competition deployment
+# Deployment runbook
+
+The production site uses the existing Vercel project and the dedicated `twiggy_genie` database on Neon. `/live` checks the process, `/health` checks database connectivity, and `/ready` checks catalogue readiness and reports provider configuration without calling the model. [Public site](https://twiggy-genie-eight-beige.vercel.app) · [Production readiness](https://twiggy-genie-eight-beige.vercel.app/ready)
 
 ## Vercel and Neon
 
-1. Open [Neon Console](https://console.neon.tech/) and sign in. Create a dedicated project named `twiggy-genie` on the Free plan. Create a database named `twiggy_genie` in that project. If choosing a region, keep it close to the Vercel project's Functions region.
-2. In Neon, select **Connect**, choose the `twiggy_genie` database and its owner role, then turn **Connection pooling** off. Copy the direct TLS connection string. From this repository on Windows, run the command below and paste the string only at the masked prompt. It applies migrations and seeds the original archive. Confirm the output shows 120 restaurants and 3,000 dishes.
+1. Open the dedicated database in Neon. Use an unpooled TLS connection as the database owner for migrations and the official seed. On Windows, run the bootstrap below and enter the connection at the masked prompt. It accepts a direct URL or the quoted `psql` command from Neon. Use `-VerifyIdempotency` to repeat the import and compare fingerprints. Expect 120 restaurants and 3,000 dishes. [Neon console](https://console.neon.tech/) · [Catalogue verification](../DATASET_VERIFICATION.md)
 
    ```powershell
    powershell.exe -NoProfile -File .\scripts\neon-bootstrap.ps1
    ```
 
-   The bootstrap accepts the direct URL or the single quoted `psql` command produced by Neon. Use `-VerifyIdempotency` to repeat the import and compare the catalogue fingerprint. For an existing dedicated database, the migration only applies pending files and the seed upserts catalogue rows by their official IDs.
+   On other systems, supply the direct `DATABASE_URL` through a trusted terminal and run `npm ci`, `npm run db:generate`, `npm run db:migrate` and `npm run db:seed` after extracting the archive.
 
-3. Sign in through [Vercel](https://vercel.com/login) and select your personal Hobby scope. Open the Git-linked `twiggy-genie` project. If GitHub access is needed, grant the Vercel GitHub App access to `nandinik0105/twiggy-genie`, then import the repository at its root. The repository's `vercel.json` defines the build and routing.
-4. In **Settings → Environment Variables**, select **Production**. In Neon **Connect**, switch **Connection pooling** on and choose the dedicated database. Prefer an application role with access to the app's tables and sequences. Keep the direct migration connection local. Add the Vercel variables below. Mark the database URL and Gemini key **Sensitive**. Paste those values directly into Vercel.
+2. Use the Git-linked Vercel project. The repository's `vercel.json` defines the build and routing. Configure these variables in **Production**. Prefer a separate runtime database role with access to the app tables and sequences. Store the pooled URL and Gemini key as sensitive values in Vercel. Keep the unpooled migration URL in the operator's environment. [Vercel sign-in](https://vercel.com/login) · [Sensitive variables](https://vercel.com/docs/environment-variables/sensitive-environment-variables) · [Neon pooling](https://neon.com/docs/connect/connection-pooling)
 
-   | Name | Value |
+   | Variable | Production value |
    |---|---|
-   | `DATABASE_URL` | Pooled TLS Neon URL for `twiggy_genie` |
-   | `LLM_API_KEY` | Your Gemini API key from Google AI Studio |
+   | `DATABASE_URL` | Pooled Neon TLS URL for `twiggy_genie` |
+   | `APP_BASE_URL` | Exact public HTTPS origin |
    | `LLM_PROVIDER` | `gemini` |
-   | `LLM_MODEL` | `gemini-3.5-flash-lite`, the model used for the verified local runs |
-   | `GEMINI_REQUEST_INTERVAL_MS` | `4250` |
-   | `APP_BASE_URL` | The exact public production origin in Vercel Domains, including `https://` |
-   | `TRUST_PROXY_HOPS` | `1` for the standard Vercel ingress |
+   | `LLM_API_KEY` | Gemini API key |
+   | `LLM_MODEL` | `gemini-3.5-flash-lite` |
+   | `GEMINI_REQUEST_INTERVAL_MS` | `4250`, or `12250` for a five-request-per-minute project |
+   | `TRUST_PROXY_HOPS` | `1` for standard Vercel ingress |
 
-5. Redeploy to Production after saving the variables. Check the public production URL, `/health`, `/ready`, and `/api/cities` before live testing. Run Genie on that exact origin. Use the same origin plus `/mcp` in the official MCP Inspector with a fresh evaluation bearer token.
+3. Apply pending migrations before releasing code that needs them. The group-order migration `20261226000300_group_orders` adds a checkout source to orders. After any group checkout, rollback builds must support that source and retain the migration. Release deliberately through the Git-linked production branch, then run the checks below.
 
-Vercel serves the built Vite frontend and routes HTTP API requests to the Express Function. Genie and external clients use authenticated Streamable HTTP. Genie connects to `/mcp` at the configured `APP_BASE_URL` with a short-lived bearer session for the current user. Order progression is calculated from durable timestamps when API and tracking requests read orders. Tracking streams reconnect periodically.
+## Production verification
 
-The production origin is `https://twiggy-genie-eight-beige.vercel.app`. Use that origin for browser testing and append `/mcp` for the official SDK or MCP Inspector. Set the evaluation target in PowerShell before running the official suite from the repository.
+1. Check `/live`, `/health`, `/ready`, and `/api/cities`. Confirm the catalogue counts and verify signup, secure session cookies, profile persistence and logout.
+2. Create fresh evaluation users with the README request. Verify the token-only response, cart isolation, and authenticated Streamable HTTP. Use the official SDK or MCP Inspector to exercise the eight required tools, including a simulated checkout after human approval. [MCP setup and token request](../README.md#mcp-integration)
+3. Run a live Genie ordering turn, confirm a reviewed preview and observe the tracking stream across reconnect. On a separate high-budget account, check that an order above ₹2,000 requires two approvals and creates only one order. Check that cart changes appear in a second tab.
+4. Run the full evaluation against the intended origin when the provider has quota and the restaurants are open. In PowerShell, set `$env:EVAL_BASE_URL = 'https://twiggy-genie-eight-beige.vercel.app'` before `npm run eval`. Keep credentials out of reports and screenshots. [Recorded verification](PRE_SUBMISSION_AUDIT.md)
 
-```powershell
-$env:EVAL_BASE_URL = 'https://twiggy-genie-eight-beige.vercel.app'
-npm.cmd run eval
-```
+## Standalone Render option
 
-Run the full suite only when the configured provider has sufficient quota. Use `TEST_DATABASE=1` against an isolated, seeded database for automated database tests.
+The included `render.yaml` runs the Express service with Node.js 24 and uses `/ready`. Prepare a dedicated managed PostgreSQL database as above. Supply the lower-privilege `DATABASE_URL`, model credentials, and exact assigned HTTPS origin. Render supplies `PORT` and the Blueprint sets `HOST`. Verify proxy trust and exercise both chat and tracking streams after deployment. Free web services can sleep, and free Render PostgreSQL expires in 30 days. Check hosting coverage through the competition availability deadline of January 31, 2027. [Render Blueprint](../render.yaml) · [Render free service limits](https://render.com/docs/free)
 
-[Vercel sensitive variables](https://vercel.com/docs/environment-variables/sensitive-environment-variables) · [Neon connection pooling](https://neon.com/docs/connect/connection-pooling).
+## Optional recovery email and weather
 
-## Render and managed PostgreSQL
+Verify a domain in Resend, set the sensitive `RESEND_API_KEY` and set `PASSWORD_RESET_FROM` to the verified sender. `PASSWORD_RESET_TTL_MINUTES` defaults to 15. Test recovery with a mailbox you control. Set `WEATHER_ENABLED=false` to disable Open-Meteo weather while retaining meal recommendations. [Resend](https://resend.com/features/email-api) · [Open-Meteo terms](https://open-meteo.com/en/terms)
 
-The [public GitHub repository](https://github.com/nandinik0105/twiggy-genie) is the deployment source. Twiggy Genie runs as one Node.js 24 Express service with managed PostgreSQL. The Render Blueprint uses `/ready` after the official catalogue is available. `/live` confirms the process responds and `/health` checks database connectivity. Readiness reports configured AI status without generating any model traffic.
+## Local Windows credentials
 
-1. Sign in to [Neon Console](https://console.neon.tech/) and create a dedicated PostgreSQL project and database for Twiggy Genie. Use a TLS connection string for this database. The existing unrelated Supabase project and all local account data stay outside the deployment. [Neon connection instructions](https://neon.com/docs/connect/connect-from-any-app).
-2. In a trusted terminal, set `DATABASE_URL` from your secret manager for the new database's administration role. Run `npm ci`, `npm run db:generate`, `npm run db:migrate`, and `npm run db:seed` with the original ignored competition archive extracted. Verify the seed output reports 120 restaurants and 3,000 dishes. Create a separate runtime login with connection, schema usage, access to application tables and sequences, and the required read/write grants. Use this lower-privilege connection in the web service. Keep migration credentials separate.
-3. Sign in to [Render](https://dashboard.render.com/) and import the repository using `render.yaml`, after publishing the readiness commit. If GitHub asks which repositories Render can access, select this repo. Enter the dedicated runtime connection as the protected `DATABASE_URL` and the Gemini credential as protected `LLM_API_KEY`. Set `APP_BASE_URL` to the exact HTTPS origin Render assigns before accepting the deployment. Render supplies `PORT` and the Blueprint sets `HOST`. Verify the trusted proxy hop count matches the deployed topology. [Blueprint fields](https://render.com/docs/blueprint-spec).
-4. Open the HTTPS application and verify `/live`, `/health`, `/ready`, and `/api/cities`. Use the Integration page or the exact evaluation token request below. Select Streamable HTTP in MCP Inspector, enter the public origin plus `/mcp`, and send `Authorization: Bearer <issued token>`. List the tools, connect an authenticated cart, and verify chat and tracking streams remain unbuffered.
+`scripts/gemini-local.ps1 -StoreKey` stores the Gemini key using Windows DPAPI. Use `-FromClipboard` with `-StoreKey` if masked terminal paste fails. Run the script without the storage flags to launch the app. Use `-Model` to override the default model.
 
-```sh
-curl -X POST "$APP_BASE_URL/api/eval/token" \
-  -H 'Content-Type: application/json' \
-  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
-```
-
-The response has one `token` field. Every successful request creates a fresh isolated evaluation user. Use the public demo only after verifying the browser flow, consent stages, and signed MCP requests.
-
-## Deployment verification
-
-1. Confirm `/ready` reports 120 restaurants, 3,000 dishes, a reachable database, and the configured Gemini model. Check that the site's session cookie is secure and HTTP-only on the assigned HTTPS origin.
-2. Create two evaluation users with the request above. Confirm that the response contains only `token` and that the second user cannot see or change the first user's cart or orders.
-3. Connect the official MCP Inspector using the first token. List `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. Walk the tools in that order with an open vegetarian restaurant and a dish verified against the user's allergy and budget. Obtain human consent at the preview step and cancel while the order remains eligible.
-4. On the website, verify registration, login, profile persistence and logout. Run a live Gemini ordering conversation, type an approval after reviewing its preview, and monitor the authenticated delivery stream. Verify a reconnect resumes from the current order status and that cart changes appear in a second tab.
-5. For a separate test account with sufficient budget, verify an order over ₹2,000 creates zero orders after the first approval and one after the second. Use the browser's microphone on the public site to verify editable transcripts and permission handling.
-
-Record the deployment URL, the exact MCP URL, and the verified commit in the developer report. Keep credentials and bearer tokens out of screenshots and reports.
-
-## Competition availability
-
-Free Render web services can sleep and cold-start. Render's free PostgreSQL expires after 30 days, which is shorter than the competition window from December 24, 2026 to January 31, 2027. Use a separately managed database and verify the chosen hosting plan covers the required period. Account access and any paid plan require the owner's decision. [Render free-service limits](https://render.com/docs/free).
-
-## Optional password recovery and weather
-
-For production recovery email, add a domain you control to Resend and publish its DNS records. After Resend shows the domain as verified, create a sending API key and add it as sensitive Production variable `RESEND_API_KEY`. Set `PASSWORD_RESET_FROM` to a sender on the verified domain, for example `Twiggy Genie <no-reply@your-domain>`. Redeploy. Test delivery with an account whose mailbox you control. `PASSWORD_RESET_TTL_MINUTES` defaults to 15. The production app uses the exact configured HTTPS origin in links. [Resend email API](https://resend.com/features/email-api).
-
-The competition demo uses the free non-commercial Open-Meteo feed. Set `WEATHER_ENABLED=false` to disable it without affecting ordering. Readiness reports whether recovery and weather are configured. Live delivery and provider reachability are checked separately. [Open-Meteo API terms](https://open-meteo.com/en/terms).
-
-## Group order rollout
-
-Apply the checked-in Prisma migration `20261226000300_group_orders` before deploying the group-order application. This migration adds group, membership, line item and confirmation tables and permits orders to reference a group. A database constraint requires exactly one checkout source per order. To roll back after groups have placed orders, use a build that supports the group checkout source and retains the group migration.
+For the existing portable database in `.local/pgdata`, stop PostgreSQL before running `scripts/postgres-local.ps1 -SecureExistingCluster` to create separate DPAPI-protected administration and runtime credentials. Launch `scripts/postgres-local.ps1` and `scripts/gemini-local.ps1` in separate terminals. PostgreSQL listens on `127.0.0.1:55439` with SCRAM authentication. Use `scripts/postgres-local.ps1 -Migrate` for migrations. Keep the saved credentials out of `.env`.

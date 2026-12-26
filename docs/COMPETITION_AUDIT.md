@@ -32,6 +32,6 @@ In the final adapter's intent 5 recheck, the action-limit error was absent and t
 - Intent 5 combines a saved ₹400 cap with an expected high-value order above ₹2,000. The saved cap stays authoritative. A separate eligible high-value fixture verifies both required approval stages.
 - The original catalogue lacks the requested exact chicken biryani in Delhi and Pune for intents 15 and 29. The application can report the no-match or request consent to change the meal.
 - External MCP clients collect human consent in their own interface. The server validates a short-lived, user-bound quote and independently enforces the additional high-value stage.
-- The amended Vercel adapter has authenticated HTTP coverage in the local two-listener fixture. The public deployment still runs the previously published revision.
+- At the time of this audit, the amended Vercel adapter had local two-listener coverage. A later audit verified the deployed adapter with the official SDK. [Production evidence](PRE_SUBMISSION_AUDIT.md)
 
 Protocol references [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) and [tools and tool errors](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).

@@ -37,4 +37,4 @@ The run made 101 model requests. The provider reported 458,945 input tokens and 
 - Browser microphone permission and compatible capture are required. The automated three-language browser tests use mocked transcripts. This audit also verified a synthetic recording through live Chrome capture and real Gemini, with the transcript placed in an editable draft. Physical microphone and audible synthesis remain environment-dependent.
 - Public service responsiveness and model availability are subject to the free-tier platform quotas. Use actual restaurant operating hours for the live checkout demonstration.
 
-[Catalogue verification](../DATASET_VERIFICATION.md) · [Walkthrough](DEMO.md) · [Deployment runbook](DEPLOYMENT.md) · [Architecture](../ARCHITECTURE.md)
+[Catalogue verification](../DATASET_VERIFICATION.md) · [Competition walkthrough](DEVELOPER_REPORT.md#competition-walkthrough) · [Deployment runbook](DEPLOYMENT.md) · [Architecture](../ARCHITECTURE.md)

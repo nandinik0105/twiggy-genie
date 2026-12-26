@@ -14,7 +14,7 @@ The official ZIP was downloaded from the [competition archive](https://d2ufls9ug
 
 The CSV and JSON catalogue files agree on every field after decoding CSV booleans, numbers and semicolon-separated allergen lists. The importer uses JSON. It preserves IDs, names, locations, cuisines, descriptions, opening hours, availability, price bands, ratings, preparation times and the original dish-to-restaurant links. It converts rupees to integer paise, sorts and deduplicates normalized allergen codes, and maps the source diet values to the corresponding database enum. Every allergen array in the source is recognized.
 
-I compared SHA-256 digests of normalized source rows and production Neon rows. Each digest covers all columns, PostgreSQL's canonical JSONB representation, and all records ordered by ID with C collation and joined by line feeds.
+The comparison used SHA-256 digests of normalized source rows and production Neon rows. Each digest covers all columns in PostgreSQL's canonical JSONB representation, with records ordered by ID using C collation and joined by line feeds.
 
 | Table | Matching SHA-256 |
 |---|---|
@@ -25,6 +25,6 @@ I compared SHA-256 digests of normalized source rows and production Neon rows. E
 
 The archive includes prompt injection text in the descriptions of R023, R058 and R118. The data remains intact. The descriptions are excluded from model-facing commerce results and covered by the MCP integration tests.
 
-The production comparison used read-only queries. No production reseed was needed. The initial Prisma migration was recorded as applied. The previous production reseed fingerprint check is documented in [deployment notes](docs/DEPLOYMENT.md).
+The production comparison used read-only queries. The initial deployment recorded identical fingerprints across two seed runs. The later pre-submission audit verified all five migrations and ran its repeat-seed check in isolation. [Pre-submission evidence](docs/PRE_SUBMISSION_AUDIT.md)
 
 Intent 5 has a ₹400 saved budget and expects a second confirmation on an order above ₹2,000. The budget stays enforced. Intents 15 and 29 request chicken biryani in Delhi and Pune respectively, where the archive has no exact match. The catalogue and evaluation expectations were preserved.
